@@ -1,0 +1,316 @@
+#include "AlImportCommandlet.h"
+#include "AlImportShared.h"
+
+#include "AlLimits.h"
+#include "AlMover.h"
+#include "AlPool.h"
+#include "AlSky.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/VolumetricCloudComponent.h"
+#include "Curves/CurveFloat.h"
+#include "Dom/JsonObject.h"
+#include "Engine/PointLight.h"
+#include "Engine/SpotLight.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Factories/WorldFactory.h"
+#include "GameFramework/PlayerStart.h"
+#include "HAL/FileManager.h"
+#include "Materials/MaterialInstanceConstant.h"
+#include "Materials/MaterialParameterCollection.h"
+
+using namespace AlImport;
+
+namespace
+{
+FVector Numbers(const TSharedPtr<FJsonObject>& J, const TCHAR* Name)
+{
+	const TArray<TSharedPtr<FJsonValue>>& V = J->GetArrayField(Name);
+	return FVector(V[0]->AsNumber(), V[1]->AsNumber(), V[2]->AsNumber());
+}
+/** A direction of the web build in Unreal's axes. */
+FVector Turn(const FVector& V) { return FVector(V.X, V.Z, V.Y); }
+
+/** A column-major matrix of the web build. */
+FTransform Pose(const TArray<TSharedPtr<FJsonValue>>& M)
+{
+	auto At = [&](int32 I) { return M[I]->AsNumber(); };
+	const FVector X = Turn(FVector(At(0), At(1), At(2))), Y = Turn(FVector(At(8), At(9), At(10))), Z = Turn(FVector(At(4), At(5), At(6)));
+	return FTransform(FMatrix(X, Y, Z, Place(At(12), At(13), At(14))));
+}
+
+struct FBuilder
+{
+	UWorld* W;
+	template <class T> T* Spawn(const FTransform& Where, const FString& Label, const FString& Folder)
+	{
+		FActorSpawnParameters P;
+		P.ObjectFlags = RF_Transactional;
+		T* A = W->SpawnActor<T>(T::StaticClass(), Where, P);
+		A->SetActorLabel(Label, false);
+		A->SetFolderPath(FName(Folder));
+		return A;
+	}
+
+	/** A lamp, in candela, as the web build's light adds up: what a white wall a metre away sends back, times pi. */
+	ULocalLightComponent* Lamp(const FVector& At, FLinearColor Candela, double Radius, double Length, const FVector& Axis, double Cone, const FString& Section, const FString& Label)
+	{
+		const float Power = Candela.GetMax();
+		if (Power <= 1e-4f) return nullptr;
+		const FTransform Where(Cone > 0 || Length > 0 ? Axis.Rotation() : FRotator::ZeroRotator, At);
+		ULocalLightComponent* L;
+		AActor* Owner;
+		if (Cone > 0)
+		{
+			ASpotLight* A = Spawn<ASpotLight>(Where, Label, Section / TEXT("Lights"));
+			Owner = A;
+			USpotLightComponent* S = A->SpotLightComponent;
+			S->SetOuterConeAngle(Cone);
+			S->SetInnerConeAngle(Cone * .45);
+			S->SetSourceRadius(Radius);
+			L = S;
+		}
+		else
+		{
+			APointLight* A = Spawn<APointLight>(Where, Label, Section / TEXT("Lights"));
+			Owner = A;
+			A->PointLightComponent->SetSourceRadius(Radius);
+			A->PointLightComponent->SetSourceLength(Length);
+			L = A->PointLightComponent;
+		}
+		L->SetMobility(EComponentMobility::Movable);
+		L->SetIntensityUnits(ELightUnits::Candelas);
+		L->SetIntensity(Power);
+		L->SetLightColor(Candela / Power, false);
+		L->SetAttenuationRadius(FMath::Clamp(FMath::Sqrt(Power / .004) * 100, 250., 2600.));
+		L->SetCastShadows(true);
+		// A lamp's own shade and glass do not block it.
+		L->SetAffectTranslucentLighting(true);
+		Owner->Tags.Add(FName(Section));
+		return L;
+	}
+};
+}
+
+void UAlImportCommandlet::BuildLevel()
+{
+	const FString Path = TEXT("/Game/Maps/Afterlight");
+	IFileManager::Get().Delete(*FPackageName::LongPackageNameToFilename(Path, TEXT(".umap")));
+	UPackage* Package = CreatePackage(*Path);
+	UWorldFactory* Factory = NewObject<UWorldFactory>();
+	Factory->WorldType = EWorldType::Inactive;
+	UWorld* W = CastChecked<UWorld>(Factory->FactoryCreateNew(UWorld::StaticClass(), Package, TEXT("Afterlight"), RF_Public | RF_Standalone, nullptr, GWarn));
+	FBuilder B{ W };
+
+	// Light, weather, lens.
+	AAlSky* Sky = B.Spawn<AAlSky>(FTransform::Identity, TEXT("Sky"), TEXT("World"));
+	Sky->Lens = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Afterlight/Materials/M_Lens.M_Lens"));
+	Sky->Depths = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Afterlight/Materials/M_Depths.M_Depths"));
+	Sky->Iris = Load<UCurveFloat>(FString(Home) + TEXT("/World/C_Iris"));
+	Sky->World = Load<UMaterialParameterCollection>(FString(Home) + TEXT("/World/MPC_World"));
+	Sky->Clouds->SetMaterial(LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst")));
+	Sky->RerunConstructionScripts();
+
+	// Water: name, look, x0 z0 x1 z1, top, bottom (web metres), absorption.
+	struct FWater { const TCHAR* Name; const TCHAR* Look; double X0, Z0, X1, Z1, Top, Bottom; FLinearColor Absorb; bool bWaves; };
+	const FWater Waters[] = {
+		{ TEXT("Grand bassin"), TEXT("Pool"), -11, -90, 5, -64, -.13, -2.72, FLinearColor(.227f, .063f, .03f), false },
+		{ TEXT("Iris"), TEXT("Iris"), 15.5, -51.5, 25.5, -37.5, -.13, -1.55, FLinearColor(.354f, .234f, .259f), false },
+		{ TEXT("Pataugeoire"), TEXT("Pool"), 16, -82, 25, -70, -.13, -.38, FLinearColor(.227f, .063f, .03f), false },
+		{ TEXT("Pediluve"), TEXT("Pool"), -4, -57.8, -1, -55, -.03, -.125, FLinearColor(.227f, .063f, .03f), false },
+		{ TEXT("Theatre d'eau"), TEXT("Tank"), -8, -154, 8, -134.24, -.13, -5.03, FLinearColor(.21f, .085f, .078f), false },
+		{ TEXT("Bassin a vagues"), TEXT("Waves"), 13, -214, 45, -177.4, -.06, -2.9, FLinearColor(.632f, .276f, .317f), true },
+		{ TEXT("La Nocturne"), TEXT("Night"), 22.75, -272.5, 35.25, -247.5, -.14, -3.1, FLinearColor(.243f, .176f, .192f), false },
+		{ TEXT("Fond du grand bassin"), TEXT("Black"), -11.5, -12.5, -1.5, -5.94, -2.64, -2.8, FLinearColor(6, 5, 5.5f), false } };
+	for (const FWater& P : Waters)
+	{
+		const FVector Lo = Place(P.X0, P.Bottom, P.Z0), Hi = Place(P.X1, P.Top, P.Z1), Mid = (Lo + Hi) / 2;
+		AAlPool* Pool = B.Spawn<AAlPool>(FTransform(FRotator::ZeroRotator, FVector(Mid.X, Mid.Y, Hi.Z), FVector(P.X1 - P.X0, P.Z1 - P.Z0, 1)), P.Name, TEXT("World/Water"));
+		Pool->Plan = FBox2D(FVector2D(Lo), FVector2D(Hi));
+		Pool->Top = float(Hi.Z);
+		Pool->Bottom = float(Lo.Z);
+		Pool->Absorption = P.Absorb;
+		Pool->bWaves = P.bWaves;
+		Pool->Surface->SetStaticMesh(Load<UStaticMesh>(FString(Home) + (P.bWaves ? TEXT("/World/SM_Waves") : TEXT("/World/SM_Water"))));
+		Pool->Surface->SetMaterial(0, Load<UMaterialInstanceConstant>(FString::Printf(TEXT("%s/Materials/Water/MI_%s"), Home, P.Look)));
+	}
+
+	int32 Pieces = 0, Lamps = 0, Movers = 0, Missing = 0;
+	AAlLimits* Limits = B.Spawn<AAlLimits>(FTransform::Identity, TEXT("Limits"), TEXT("World"));
+	for (const TCHAR* Section : Sections)
+	{
+		const FString Name = Section;
+		const TSharedPtr<FJsonObject> Json = LoadJson(Source / TEXT("meshes") / Name + TEXT(".json"));
+		const FString Web = Source / TEXT("capture/export") / Name / TEXT("section.json");
+		TMap<int32, AAlMover*> Rows;
+		TMap<int32, TSharedPtr<FJsonObject>> Moving;
+		if (FPaths::FileExists(Web))
+		{
+			const TSharedPtr<FJsonObject> Data = LoadJson(Web);
+			const TArray<TSharedPtr<FJsonValue>>* List;
+			if (Data->TryGetArrayField(TEXT("moving"), List))
+				for (const TSharedPtr<FJsonValue>& V : *List)
+				{
+					const TSharedPtr<FJsonObject> Group = V->AsObject()->GetObjectField(TEXT("group"));
+					Moving.Add(Group->GetObjectField(TEXT("userData"))->GetIntegerField(TEXT("motionId")), Group);
+				}
+			if (Data->TryGetArrayField(TEXT("blockers"), List))
+				for (const TSharedPtr<FJsonValue>& V : *List)
+				{
+					const TSharedPtr<FJsonObject> O = V->AsObject();
+					double Turned = 0, Low = -.2, High = 3;
+					O->TryGetNumberField(TEXT("rotationY"), Turned);
+					O->TryGetNumberField(TEXT("minY"), Low);
+					O->TryGetNumberField(TEXT("maxY"), High);
+					FAlLimit& L = Limits->Boxes.AddDefaulted_GetRef();
+					L.Place = FTransform(FRotator(0, -FMath::RadiansToDegrees(Turned), 0), Place(O->GetNumberField(TEXT("x")), (Low + High) / 2, O->GetNumberField(TEXT("z"))));
+					L.Half = FVector(O->GetNumberField(TEXT("width")), O->GetNumberField(TEXT("depth")), FMath::Max(.02, High - Low)) * 50;
+				}
+		}
+
+		for (const TSharedPtr<FJsonValue>& V : Json->GetArrayField(TEXT("meshes")))
+		{
+			const TSharedPtr<FJsonObject> D = V->AsObject();
+			const FString MeshName = D->GetStringField(TEXT("name")), Part = D->HasTypedField<EJson::String>(TEXT("part")) ? D->GetStringField(TEXT("part")) : FString(TEXT("misc"));
+			UStaticMesh* Mesh = Load<UStaticMesh>(FString::Printf(TEXT("%s/Meshes/%s/SM_%s"), Home, Section, *MeshName));
+			if (!Mesh) { ++Missing; continue; }
+			const bool bClear = D->GetBoolField(TEXT("translucent"));
+			const int32 Row = D->GetIntegerField(TEXT("row"));
+			const FVector Origin = Numbers(D, TEXT("origin"));
+			const TSharedPtr<FJsonObject>* Group = Row > 0 ? Moving.Find(Row) : nullptr;
+			if (Group)
+			{
+				AAlMover*& Mover = Rows.FindOrAdd(Row);
+				if (!Mover)
+				{
+					FString Label;
+					(*Group)->TryGetStringField(TEXT("name"), Label);
+					const TArray<TSharedPtr<FJsonValue>>& M = (*Group)->GetArrayField(TEXT("matrix"));
+					Mover = B.Spawn<AAlMover>(Pose(M), Label.IsEmpty() ? FString::Printf(TEXT("%s %d"), Section, Row) : Label, Name / TEXT("Moving"));
+					// The converter names them; what they do follows from the name.
+					if (Label.StartsWith(TEXT("Vestiaire")) || Label.StartsWith(TEXT("Acc")))
+					{
+						Mover->Kind = EAlMover::Door;
+						Mover->Swing = Label.EndsWith(TEXT("droite")) ? -1 : 1;
+					}
+					else if (Label.StartsWith(TEXT("Rideau"))) Mover->Kind = EAlMover::Curtain;
+					else if (Label.StartsWith(TEXT("Ligne"))) Mover->Kind = EAlMover::Moored;
+					else if (Name == TEXT("second") && (Label.IsEmpty() || Label.StartsWith(TEXT("Cadran"))))
+					{
+						// A clock left running since 19:35: the angle it was captured at tells which hand it is.
+						Mover->Kind = EAlMover::Hand;
+						const double Spin = FMath::Atan2(M[1]->AsNumber(), M[5]->AsNumber()); // about its own axis, whatever way the dial faces
+						const double Turned = FMath::Fmod(-Spin / UE_TWO_PI + 2, 1.);
+						const double Hour = 27300. / 43200, Minute = 2100. / 3600;
+						Mover->Period = FMath::Abs(Turned - Hour) < .01 ? 43200 : FMath::Abs(Turned - Minute) < .01 ? 3600 : FMath::Abs(Turned) < .01 || Turned > .99 ? 60 : 0;
+					}
+					else Mover->Kind = Name == TEXT("second") ? EAlMover::Toy : EAlMover::Moored;
+					++Movers;
+				}
+				(bClear ? Mover->Glass : Mover->Body)->SetStaticMesh(Mesh);
+				continue;
+			}
+			AStaticMeshActor* A = B.Spawn<AStaticMeshActor>(FTransform(Place(Origin.X, Origin.Y, Origin.Z)), MeshName, Name / Part);
+			UStaticMeshComponent* C = A->GetStaticMeshComponent();
+			C->SetStaticMesh(Mesh);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetGenerateOverlapEvents(false);
+			C->SetCanEverAffectNavigation(false);
+			if (bClear) C->SetCastShadow(false);
+			A->Tags.Add(FName(Name));
+			++Pieces;
+		}
+		for (const TSharedPtr<FJsonValue>& V : Json->GetArrayField(TEXT("solids")))
+		{
+			const FString MeshName = V->AsObject()->GetStringField(TEXT("name"));
+			UStaticMesh* Mesh = Load<UStaticMesh>(FString::Printf(TEXT("%s/Collision/%s/SM_%s"), Home, Section, *MeshName));
+			if (!Mesh) continue;
+			AStaticMeshActor* A = B.Spawn<AStaticMeshActor>(FTransform::Identity, MeshName, Name / TEXT("Collision"));
+			UStaticMeshComponent* C = A->GetStaticMeshComponent();
+			C->SetStaticMesh(Mesh);
+			C->SetCollisionProfileName(TEXT("BlockAll"));
+			C->SetVisibility(false);
+			C->SetCastShadow(false);
+			A->SetActorHiddenInGame(true);
+		}
+
+		// Things that glow, gathered into lamps where they stand close together.
+		struct FGlow { FVector At = FVector::ZeroVector; FLinearColor Light = FLinearColor(0, 0, 0, 0); double Weight = 0, Size = 0; FString Part; };
+		TArray<FGlow> Glows;
+		const bool bOwnLamps = Name == TEXT("second") || Name == TEXT("theatre"); // their lamps are listed below
+		if (!bOwnLamps)
+			for (const TSharedPtr<FJsonValue>& V : Json->GetArrayField(TEXT("lights")))
+			{
+				const TSharedPtr<FJsonObject> D = V->AsObject();
+				const FString Part = D->GetStringField(TEXT("part"));
+				const int32 Kind = D->GetIntegerField(TEXT("kind"));
+				// Lit windows across the town glow by themselves.
+				if (Part == TEXT("horizon") || Kind == 3 || Kind == 0 || (Part == TEXT("hall5") && D->GetNumberField(TEXT("power")) < 1)) continue;
+				const FVector Rgb = Numbers(D, TEXT("rgb")), At = Numbers(D, TEXT("at")), Size = Numbers(D, TEXT("size"));
+				const double Light = D->GetNumberField(TEXT("power")) * D->GetNumberField(TEXT("area")) * .3;
+				if (Light * Rgb.GetMax() < .004) continue;
+				FGlow* Near = Glows.FindByPredicate([&](const FGlow& G) { return G.Part == Part && FVector::Dist(G.At / G.Weight, At) < (Part == TEXT("tubes") ? 1.1 : .55); });
+				if (!Near) { Near = &Glows.AddDefaulted_GetRef(); Near->Part = Part; }
+				Near->At += At * Light;
+				Near->Weight += Light;
+				Near->Light += FLinearColor(FVector(Rgb * Light));
+				Near->Size = FMath::Max(Near->Size, Size.GetMax());
+			}
+		for (const FGlow& G : Glows)
+		{
+			const FVector At = G.At / G.Weight;
+			if (B.Lamp(Place(At.X, At.Y, At.Z), G.Light, FMath::Clamp(G.Size * 25, 1., 30.), 0, FVector::ForwardVector, 0, Name, FString::Printf(TEXT("Lamp %s"), *G.Part))) ++Lamps;
+		}
+		UE_LOG(LogAlImport, Display, TEXT("%s placed"), Section);
+	}
+
+	// The second hall's lamps, as its shader lists them.
+	{
+		const FVector Globes[] = { { 8.445, 3.055, -47 }, { 8.445, 3.055, -42 }, { 32.555, 3.055, -47 }, { 32.555, 3.055, -42 }, { 17.31, 3.055, -32.445 }, { 23.69, 3.055, -32.445 }, { 14.4, 3.55, -62 }, { 20.5, 3.55, -62 },
+			{ 12.73, 2.38, -65.364 }, { 16.07, 2.38, -65.364 }, { 17.45, 2.38, -63.67 }, { 17.45, 2.38, -60.33 }, { 18.83, 2.38, -58.63 }, { 22.17, 2.38, -58.63 } };
+		for (int32 I = 0; I < UE_ARRAY_COUNT(Globes); ++I)
+			Lamps += B.Lamp(Place(Globes[I].X, Globes[I].Y, Globes[I].Z), FLinearColor(1, .559f, .21f) * ((I == 6 || I == 7 ? 1.32f : .29f) * UE_PI), 12, 0, FVector::ForwardVector, 0, TEXT("second"), TEXT("Globe")) != nullptr;
+		auto Tube = [&](FVector At, FVector Along, FLinearColor Flux) { Lamps += B.Lamp(Place(At.X, At.Y, At.Z), Flux * float(UE_PI * Along.Size() * .208), 4, 0, FVector::DownVector, 80, TEXT("second"), TEXT("Tube")) != nullptr; };
+		const double Ys[] = { 2.51, 1.99, 2.11, 2.46 }, Zs[] = { -33.16, -35.86, -38.45, -40.85 }, Power[] = { .45, .66, 1.77, 2.88 };
+		for (int32 I = 0; I < 4; ++I) Tube(FVector(-2.885, Ys[I], Zs[I]), FVector(.543, 0, 0), FMath::Lerp(FLinearColor(1, .648f, .291f), FLinearColor(.69f, .94f, 1), I / 3.f) * float(Power[I]));
+		const FLinearColor White(2.77f, 3.04f, 3.33f);
+		for (const double X : { -7.1, -2.5, 2.56 })
+		{
+			Tube(FVector(X, 3.31, -43.97), FVector(.75, 0, 0), White);
+			Tube(FVector(X, 3.31, -47.48), FVector(.75, 0, 0), White);
+			if (X == -2.5) Tube(FVector(X, 3.11, -56.37), FVector(.75, 0, 0), White);
+			else Tube(FVector(X, 3.31, -52.05), FVector(.75, 0, 0), White);
+		}
+		for (int32 I = 0; I < 6; ++I) Tube(FVector(8.94, -.418, -70.5 - 3 * I), FVector(0, 0, 1.04), FLinearColor(1.16f, .65f, .27f));
+	}
+	// The cinema's, from its uniforms: position and size, colour, the axis of the shade and what kind it is.
+	{
+		const TArray<TSharedPtr<FJsonValue>>& F = LoadJson(Source / TEXT("capture/export/uniforms.json"))->GetObjectField(TEXT("theatre"))->GetArrayField(TEXT("fixture"));
+		for (int32 I = 0; I + 11 < F.Num(); I += 12)
+		{
+			auto At = [&](int32 K) { return F[I + K]->AsNumber(); };
+			const int32 Kind = int32(At(11));
+			const FVector Axis = Turn(FVector(At(8), At(9), At(10))).GetSafeNormal();
+			// Wall brackets throw light all round; hoods and the projector throw it one way.
+			const double Cone = Kind == 7 ? 9 : Kind == 1 || Kind == 5 ? 62 : 84;
+			Lamps += B.Lamp(Place(At(0), At(1), At(2)) + Axis * 6, FLinearColor(At(4), At(5), At(6)) * float(UE_PI), At(3) * 25, 0, Axis, Cone, TEXT("theatre"), FString::Printf(TEXT("Fixture %d"), Kind)) != nullptr;
+		}
+	}
+
+	// Where each chapter starts.
+	const TSharedPtr<FJsonObject> Poses = LoadJson(Source / TEXT("capture/reference/poses.json"));
+	for (const auto& Start : Poses->Values)
+	{
+		const TSharedPtr<FJsonObject> P = Start.Value->AsObject();
+		const FVector Eye = Numbers(P, TEXT("pos")), Look = Numbers(P, TEXT("rot"));
+		// Web yaw turns from -z towards -x.
+		const FRotator Facing(FMath::RadiansToDegrees(Look.X), FMath::RadiansToDegrees(FMath::Atan2(-FMath::Cos(Look.Y), -FMath::Sin(Look.Y))), 0);
+		APlayerStart* A = B.Spawn<APlayerStart>(FTransform(Facing, Place(Eye.X, Eye.Y, Eye.Z)), FString(Start.Key), TEXT("World/Starts"));
+		A->PlayerStartTag = FName(*FString(Start.Key));
+	}
+
+	const bool bSaved = Save(W);
+	UE_LOG(LogAlImport, Display, TEXT("Level: %d pieces, %d moving, %d lamps, %d limits, %d missing, %s"), Pieces, Movers, Lamps, Limits->Boxes.Num(), Missing, bSaved ? TEXT("saved") : TEXT("NOT SAVED"));
+}

@@ -1,0 +1,53 @@
+// The web version's camera, pass for pass: a small wide-angle lens with barrel distortion, coloured fringes, a
+// flare, its tone curve and grade, sensor noise and the rounded housing around the picture.
+float2 uv = GetViewportUV(Parameters); uv.y = 1. - uv.y;
+float aspect = GetSceneTextureViewSize(14).x * GetSceneTextureViewSize(14).w; float now = View.RealTime;
+float2 p = uv * 2. - 1., wide = float2(aspect, 1.); float r2 = dot(p * wide, p * wide) / dot(wide, wide);
+float bend = 1. + Body * Distort * (r2 + .31 * r2 * r2 - .968); float2 st = .5 + .5 * p * bend;
+#define AL_SCENE(q) SceneTextureLookup(Parameters, ViewportUVToSceneTextureUV(saturate(float2((q).x, 1. - (q).y)), 14), 14, false).rgb
+float2 px = GetSceneTextureViewSize(14).zw, drift = p * r2 * r2 * min(Fringe, px.x * 1.8) * Body;
+float gain = Gain;
+float3 c = AL_SCENE(st);
+float3 around = .25 * (AL_SCENE(st + float2(px.x, 0.)) + AL_SCENE(st - float2(px.x, 0.)) + AL_SCENE(st + float2(0., px.y)) + AL_SCENE(st - float2(0., px.y)));
+c.r = lerp(c.r, AL_SCENE(st + drift).r, .67); c.b = lerp(c.b, AL_SCENE(st - drift).b, .72);
+c += clamp((c - around) * Sharp, -c * .20, c * .29);
+// Unreal's bloom takes the place of the five blurred copies.
+float3 glow = SceneTextureLookup(Parameters, ViewportUVToSceneTextureUV(saturate(float2(st.x, 1. - st.y)), 16), 16, false).rgb;
+c += glow * Halo;
+{
+	// The sun in the lens.
+	float4 clip = mul(float4(ToSun.xyz, 0.), View.TranslatedWorldToClip); float2 disc = clip.w > 0. ? clip.xy / clip.w * .5 + .5 : -9.;
+	if (clip.w > 0. && all(abs(disc - .5) < .5))
+	{
+		float seen = 0.;
+		for (int k = 0; k < 12; k++) { float a = k * 2.39996323; float2 q = disc + float2(cos(a), sin(a)) * sqrt(float(k)) * .0011 / wide; seen += step(400000., CalcSceneDepth(ViewportUVToBufferUV(saturate(float2(q.x, 1. - q.y))))) / 12.; }
+		float2 d = (st - disc) * wide; float r = length(d), maritime = Maritime; float3 flare;
+		{
+			float angle = atan2(d.y, d.x), blades = pow(abs(cos(angle * 5. + .32)), 38.) * .72 / (1. + r * r * 426.), core = .037 / (r * r * 235. + .019);
+			flare = float3(1., .51, .155) * (blades + core);
+			float2 v = (disc - .5) * wide, q = (st - .5) * wide; float ring = length(q + .77 * v);
+			flare += float3(.23, .45, .36) * .012 * (1. - smoothstep(.028, .046, abs(ring - .073))) + float3(.95, .49, .21) * .056 * (1. - smoothstep(0., .137, length(q - .42 * v)));
+		}
+		float2 h = float2(dot(d, float2(.976, -.218)), dot(d, float2(.218, .976)));
+		float3 soft = float3(1., .634, .372) * (.529 / (1. + r * r * 4690.) + .084 * exp(-r * 22.) + .118 * exp(-abs(h.y) * 278. - abs(h.x) * 24.));
+		c += lerp(flare, soft, maritime) * seen * 1.35 * Sunny;
+	}
+}
+c *= gain * Open;
+c *= lerp(1. - .16 * r2, 1. - .26 * r2 - .29 * r2 * r2, Body);
+float l = dot(c, float3(.2126, .7152, .0722)), toe = 1. - smoothstep(.038, .43, l);
+float3 balance = lerp(float3(1., 1., 1.02), float3(.805, 1.014, 1.27), toe * Body);
+c = max(0., lerp(float3(l, l, l), c, .92 + .16 * Body) * balance);
+float3 x = max(0., c - .0022); c = saturate(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14));
+c = pow(c, 1. / 2.2);
+c = lerp(c, dot(c, float3(.2126, .7152, .0722)), .187 * Maritime) * lerp(float3(1., 1., 1.), float3(1.02, 1.009, .94), Maritime);
+c += float3(-.011, .004, .021) * toe * Body * (1. - .62 * Maritime);
+float2 cell = floor(Parameters.SvPosition.xy) + frac(now * float2(7.13, 3.77)) * 611.; float3 h1 = frac(cell.xyx * float3(.1031, .103, .0973)); h1 += dot(h1, h1.yzx + 33.33); float n1 = frac((h1.x + h1.y) * h1.z);
+float3 h2 = frac((cell.yxy + 14.) * float3(.1031, .103, .0973)); h2 += dot(h2, h2.yzx + 33.33); float n2 = frac((h2.x + h2.y) * h2.z);
+float shadows = 1. - smoothstep(.057, .58, dot(c, float3(.2126, .7152, .0722))), noisy = .13 + shadows * (.67 + .76 * smoothstep(.64, 2.2, sqrt(gain)));
+c += ((n1 - n2) + float3(.211, -.096, .33) * ((n1 + n2 - 1.) * shadows * Body)) * Grain * noisy;
+float2 d2 = abs(p * wide) - wide + .158; float margin = min(min(st.x, st.y), min(1. - st.x, 1. - st.y));
+float corner = length(max(d2, 0.)) - .158, bound = (1. - smoothstep(-.032, .003, corner)) * smoothstep(-.003, .009, margin);
+c *= lerp(1., (.97 + .03 * bound) * bound, Body);
+// The engine expects the display's own encoding from whatever replaces its tone mapper.
+return saturate(c);

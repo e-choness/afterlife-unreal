@@ -1,0 +1,9 @@
+// Moves the surface: the basin's breaker and, everywhere, a centimetre of swell.
+float2 p = At.xy * .01; float now = View.GameTime; float2 q = p - Origin.xy;
+float3 offset = float3(0., 0., .5 * (sin(At.x * .011 + now * 1.3) + sin(At.y * .017 - now * 1.1)) * Chop);
+if (Breaker.z > .001)
+{
+	float h = AlBreaker(q, Breaker, now), side = smoothstep(16., 15.2, abs(q.x));
+	offset.z += 100. * h; offset.y += 100. * AlLean(q, Breaker, now) * side;
+}
+return offset;

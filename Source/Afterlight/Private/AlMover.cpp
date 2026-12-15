@@ -1,0 +1,143 @@
+#include "AlMover.h"
+
+#include "AlPool.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+
+AAlMover::AAlMover()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PrePhysics;
+	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
+	RootComponent = Body;
+	Body->SetMobility(EComponentMobility::Movable);
+	Glass = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Glass"));
+	Glass->SetupAttachment(Body);
+	Glass->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Glass->SetCastShadow(false);
+}
+
+void AAlMover::BeginPlay()
+{
+	Super::BeginPlay();
+	Rest = GetActorTransform();
+	Seed = FMath::Frac(Rest.GetLocation().X * .137 + Rest.GetLocation().Y * .071) * 9;
+	const UStaticMesh* Shape = Body->GetStaticMesh() ? Body->GetStaticMesh() : Glass->GetStaticMesh();
+	if (Shape)
+	{
+		const FBox Box = Shape->GetBoundingBox();
+		Half = Box.GetExtent();
+		Middle = Box.GetCenter();
+	}
+	if (Kind == EAlMover::Toy && Body->GetStaticMesh())
+	{
+		Body->SetCollisionProfileName(TEXT("PhysicsActor"));
+		Body->SetSimulatePhysics(true);
+		// Blown-up vinyl: a few hundred grams, however large.
+		Body->SetMassOverrideInKg(NAME_None, FMath::Clamp(float(Half.X * Half.Y * Half.Z) * 2.2e-5f, .25f, 5.f));
+		Body->SetLinearDamping(.12f);
+		Body->SetAngularDamping(.35f);
+		Body->SetUseCCD(true);
+		Body->SetNotifyRigidBodyCollision(true);
+	}
+	else Body->SetCollisionProfileName(Kind == EAlMover::Door ? TEXT("BlockAllDynamic") : TEXT("NoCollision"));
+}
+
+void AAlMover::Hold(bool bNow)
+{
+	bHeld = bNow;
+	if (Kind == EAlMover::Toy) Body->SetEnableGravity(!bNow);
+}
+
+void AAlMover::Touch(const FVector& Direction, float Strength)
+{
+	if (Kind == EAlMover::Toy) Body->AddImpulse(Direction * Strength, NAME_None, true);
+	else if (Kind == EAlMover::Curtain) bOpen = !bOpen;
+}
+
+/** Holds a float up at four corners, so that it rolls, tips and rights itself. */
+void AAlMover::Float(float Seconds)
+{
+	const FTransform T = Body->GetComponentTransform();
+	const FVector Centre = T.TransformPosition(Middle);
+	const AAlPool* Pool = AAlPool::Find(GetWorld(), Centre, -30);
+	if (!Pool) return;
+	const float Mass = Body->GetMass();
+	const double Draught = FMath::Min(6., Half.Z * .35); // how deep it sits
+	int32 Wet = 0;
+	for (int32 Corner = 0; Corner < 4; ++Corner)
+	{
+		const FVector P = T.TransformPosition(Middle + FVector(Half.X * (Corner & 1 ? .7 : -.7), Half.Y * (Corner & 2 ? .7 : -.7), 0));
+		const double Under = Pool->HeightAt(P) - (P.Z - FMath::Min(Half.Z, 25.));
+		if (Under <= 0) continue;
+		++Wet;
+		const FVector V = Body->GetPhysicsLinearVelocityAtPoint(P);
+		const double Lift = 980 * FMath::Min(3.5, Under / Draught) - V.Z * 5.5;
+		Body->AddForceAtLocation(FVector(-V.X * .55, -V.Y * .55, Lift) * (Mass * .25f), P);
+	}
+	if (!Wet) { Wetness = 0; return; }
+	if (Wetness <= 0 && Body->GetPhysicsLinearVelocity().Z < -60) const_cast<AAlPool*>(Pool)->Disturb(Centre, FMath::Clamp(float(-Body->GetPhysicsLinearVelocity().Z) / 300, .3f, 1.2f));
+	Wetness = 1;
+	Body->AddTorqueInRadians(-Body->GetPhysicsAngularVelocityInRadians() * Mass * Half.SizeSquared2D() * .5f);
+	// Slow eddies keep the whole surface wandering.
+	const double Time = GetWorld()->GetTimeSeconds();
+	const FVector Eddy(FMath::Sin(Centre.Y * .004 + Time * .11 + Seed), FMath::Sin(Centre.X * .005 - Time * .09 + Seed), 0);
+	Body->AddForce(Eddy * 2.4, NAME_None, true);
+	if (Pool->bWaves)
+	{
+		const FAlBreaker B = FAlBreaker::At(Time);
+		const double D = (Centre.Y - Pool->Plan.Max.Y) / 100 + .6 - B.Crest;
+		if (FMath::Abs(D) < 2) Body->AddForce(FVector(0, B.Direction * B.Height * 420, 90), NAME_None, true);
+	}
+}
+
+void AAlMover::Tick(float Seconds)
+{
+	Super::Tick(Seconds);
+	const double Time = GetWorld()->GetTimeSeconds();
+	switch (Kind)
+	{
+	case EAlMover::Toy:
+		if (!bHeld) Float(Seconds);
+		break;
+	case EAlMover::Hand:
+		// The clocks started at 19:35, the evening they were left.
+		if (Period > 0) SetActorRotation(Rest.GetRotation() * FQuat(FVector::YAxisVector, (Period < 100 ? FMath::FloorToDouble(Time) : Time) / Period * UE_TWO_PI));
+		break;
+	case EAlMover::Curtain:
+	{
+		Angle = FMath::FInterpTo(Angle, bOpen ? 1.f : 0.f, Seconds, 2.5f);
+		Body->SetVisibility(Angle > .02f, true);
+		SetActorScale3D(FVector(.956 + .044 * Angle, .956 + .044 * Angle, FMath::Max(.01f, Angle)));
+		break;
+	}
+	case EAlMover::Door:
+	{
+		// Both leaves give way to a body and swing shut behind it, past the middle and back.
+		float Push = 0;
+		if (const APlayerController* Player = GetWorld()->GetFirstPlayerController())
+			if (const APawn* Pawn = Player->GetPawn())
+			{
+				const FVector Local = Rest.InverseTransformPosition(Pawn->GetActorLocation());
+				const double Across = Local.X * Swing;
+				if (Across > -25 && Across < 165 && FMath::Abs(Local.Y) < 105) Push = float((105 - FMath::Abs(Local.Y)) / 105) * (Local.Y > 0 ? -1.f : 1.f);
+			}
+		const float Target = FMath::Clamp(Push * 2.4f, -1.f, 1.f) * 1.45f;
+		Speed += ((Push != 0 ? 60.f : 9.f) * (Target - Angle) - (Push != 0 ? 14.f : 1.9f) * Speed) * FMath::Min(Seconds, .03f);
+		Angle += Speed * FMath::Min(Seconds, .03f);
+		SetActorRotation(Rest.GetRotation() * FQuat(FVector::ZAxisVector, Angle * Swing));
+		break;
+	}
+	default:
+	{
+		const double A = Time * .7 + Seed;
+		FTransform T = Rest;
+		T.AddToTranslation(FVector(0, 0, .8 * FMath::Sin(A) + .4 * FMath::Sin(A * 1.83)));
+		T.SetRotation(FQuat(FRotator(.35 * FMath::Sin(A * .91), 0, .35 * FMath::Cos(A * 1.13))) * Rest.GetRotation());
+		SetActorTransform(T);
+	}
+	}
+}

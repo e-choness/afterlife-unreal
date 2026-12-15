@@ -1,0 +1,27 @@
+// The water's surface. Colour and depth come from what it absorbs and scatters: Unreal's single layer water.
+float3 at = WSHackToFloat(GetWorldPosition(Parameters)) * .01; float2 p = at.xy; float now = View.GameTime;
+float2 dx = ddx(p), dy = ddy(p);
+float3 a = textureGrad(Noise, p * .113 + now * float2(.011, .007), dx * .113, dy * .113).rgb - .5;
+float3 b = textureGrad(Noise, p * .347 - now * float2(.016, -.021), dx * .347, dy * .347).rgb - .5;
+float3 c = textureGrad(Noise, p * 1.07 + now * float2(-.05, .043), dx * 1.07, dy * 1.07).rgb - .5;
+float2 slope = Chop * (a.rg * .09 + b.gb * .085 + c.br * .05);
+slope += .16 * (AlRing(p, Ring1, now) + AlRing(p, Ring2, now) + AlRing(p, Ring3, now) + AlRing(p, Ring4, now) + AlRing(p, Ring5, now) + AlRing(p, Ring6, now) + AlRing(p, Ring7, now) + AlRing(p, Ring8, now));
+if (Outdoor > 0. && Rain > .02) slope += AlRain(p, now, Rain * .8) * .11 * Outdoor;
+Foam = 0.; Glow = 0.;
+if (Breaker.z > .001)
+{
+	float2 q = float2(p.x - Origin.x, p.y - Origin.y); float e = .06;
+	float h = AlBreaker(q, Breaker, now), hy = AlBreaker(q + float2(0., e), Breaker, now), hx = AlBreaker(q + float2(e, 0.), Breaker, now);
+	slope += float2(hx - h, hy - h) / e * .85;
+	float ragged = .62 * b.r + .9 * c.g + .5 * textureGrad(Noise, q * float2(.91, .37) + float2(0., -now * .31 * Breaker.y), dx, dy).a;
+	float lip = smoothstep(.52, .92, h + .35 * ragged) * Breaker.w, behind = saturate(-(q.y - Breaker.x) * Breaker.y * .22);
+	float trail = (q.y - Breaker.x) * Breaker.y < 0. ? Breaker.w * exp(-behind * 3.) * smoothstep(.12, .42, ragged + .2) : 0.;
+	Foam = saturate(lip * .9 + trail * .6);
+	// The low sun shines through the thin top of the wave.
+	Glow = float3(.03, .35, .31) * smoothstep(.25, .85, h) * (1. - Foam) * Through;
+}
+// Scum and dust along the walls of the standing pools.
+Foam = max(Foam, Scum * smoothstep(.16, .34, a.b + .5 * b.r));
+Rough = lerp(.035 + .02 * saturate(length(dx) * 8.), .75, Foam);
+Normal = normalize(float3(-slope * lerp(1., .4, Foam), 1.));
+return lerp(float3(0., 0., 0.), float3(.62, .68, .68), Foam);

@@ -1,0 +1,75 @@
+#include "AlPool.h"
+
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+AAlPool::AAlPool()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Surface = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Surface"));
+	RootComponent = Surface;
+	Surface->SetMobility(EComponentMobility::Movable);
+	Surface->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Surface->SetCastShadow(false);
+}
+
+void AAlPool::BeginPlay()
+{
+	Super::BeginPlay();
+	Look = Surface->CreateDynamicMaterialInstance(0);
+	SetActorTickEnabled(bWaves && Look);
+}
+
+FAlBreaker FAlBreaker::At(double Seconds)
+{
+	auto Bell = [](float A, float B, float C, float D, float X) { return FMath::SmoothStep(A, B, X) * (1 - FMath::SmoothStep(C, D, X)); };
+	const int64 Cycle = int64(FMath::FloorToDouble(Seconds / 45));
+	const float Phase = float(Seconds - 45. * Cycle);
+	const bool bBack = Cycle % 3 == 2; // every third wave is the pumps drawing the water out again
+	const float Run = bBack ? 15 - Phase : Phase - 4, D = FMath::Clamp(Run, -.73f, 11.45f);
+	FAlBreaker B;
+	B.Direction = bBack ? -1 : 1;
+	B.Crest = -36 + D * (4.87f - .145f * D);
+	B.Height = Bell(-.44f, 1.63f, 9.23f, 11.46f, Run);
+	B.Broken = Bell(-22.8f, -11.43f, -5.7f, -.3f, B.Crest);
+	return B;
+}
+
+void AAlPool::Tick(float Seconds)
+{
+	Super::Tick(Seconds);
+	const FAlBreaker B = FAlBreaker::At(GetWorld()->GetTimeSeconds());
+	Look->SetVectorParameterValue(TEXT("Breaker"), FLinearColor(B.Crest, B.Direction, B.Height, B.Broken));
+}
+
+float AAlPool::HeightAt(const FVector& P) const
+{
+	const double T = GetWorld()->GetTimeSeconds();
+	if (!bWaves) return Top + .5f * float(FMath::Sin(P.X * .011 + T * 1.3) + FMath::Sin(P.Y * .017 - T * 1.1));
+	// The same shape the water material gives the mesh (Shaders/AfterlightWater.ush).
+	const FAlBreaker B = FAlBreaker::At(T);
+	const double Z = (P.Y - Plan.Max.Y) / 100 + .6, X = P.X / 100;
+	const double D = (Z - B.Crest - .35 * FMath::Sin(X * .49 + T * .4)) * B.Direction;
+	const double Face = D > 0 ? FMath::Exp(-D * D * 1.45) : FMath::Exp(-D * D * .13);
+	return Top + float(100 * B.Height * .95 * Face) + float(1.1 * (FMath::Sin(X * 1.63 - T * 1.67) + .45 * FMath::Sin(X * 3.78 + T * .79)));
+}
+
+const AAlPool* AAlPool::Find(const UWorld* World, const FVector& P, double Margin)
+{
+	for (TActorIterator<AAlPool> It(World); It; ++It)
+		if (It->Holds(P, Margin)) return *It;
+	return nullptr;
+}
+
+void AAlPool::Disturb(const FVector& P, float Strength)
+{
+	if (!Look) return;
+	const float T = GetWorld()->GetTimeSeconds();
+	if (Strength < .5f && T - LastRing < .12f) return;
+	LastRing = T;
+	// x and y in metres, when, how strong. The material adds up eight rings.
+	Look->SetVectorParameterValue(FName(TEXT("Ring"), NextRing + 1), FLinearColor(P.X / 100, P.Y / 100, T, Strength));
+	NextRing = (NextRing + 1) % 8;
+}

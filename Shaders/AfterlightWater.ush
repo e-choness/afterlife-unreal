@@ -1,0 +1,38 @@
+// The surface of every pool: slow swell, rain, rings where something touched it, and the breaker of the wave basin.
+#pragma once
+
+float2 AlRing(float2 p, float4 ring, float now)
+{
+	// Where (metres), when, how strong: a packet of ripples that runs outwards at half a metre a second.
+	float age = now - ring.z; if (ring.w <= 0. || age < 0. || age > 4.) return 0.;
+	float2 q = p - ring.xy; float d = length(q), x = d - .62 * age; if (abs(x) > .8) return 0.;
+	return q / max(.02, d) * sin(x * 38. - 4. * age) * exp(-x * x * 26.) * exp(-age * 1.1) * ring.w;
+}
+float2 AlRain(float2 p, float now, float amount)
+{
+	float2 slope = 0.;
+	for (int layer = 0; layer < 2; layer++)
+	{
+		float2 g = p * (layer ? 2.3 : 1.45) + layer * 7.31, cell = floor(g);
+		for (int k = 0; k < 4; k++)
+		{
+			float2 c = cell + float2(k & 1, k >> 1) - .0; float3 h = frac(sin(float3(dot(c, float2(127.1, 311.7)), dot(c, float2(269.5, 183.3)), dot(c, float2(419.2, 371.9)))) * 43758.5453);
+			if (h.z > amount) continue;
+			float t = frac(now * .83 + h.x * 7.); float2 q = g - c - h.xy; float d = length(q), x = d - .75 * t;
+			slope += q / max(.03, d) * sin(x * 46.) * exp(-x * x * 160.) * (1. - t) * (1. - t);
+		}
+	}
+	return slope;
+}
+/** Height of the breaker in metres at a place in the basin: x across, z from the beach (0) to the deep end (-36). */
+float AlBreaker(float2 p, float4 breaker, float now)
+{
+	float d = (p.y - breaker.x - .35 * sin(p.x * .49 + now * .4)) * breaker.y;
+	return breaker.z * .95 * (d > 0. ? exp(-d * d * 1.45) : exp(-d * d * .13));
+}
+/** How far the lip leans over its foot, in metres. */
+float AlLean(float2 p, float4 breaker, float now)
+{
+	float h = AlBreaker(p, breaker, now) / .95;
+	return .55 * breaker.y * h * h * (.35 + .65 * breaker.w);
+}
