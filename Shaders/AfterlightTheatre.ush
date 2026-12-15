@@ -1,0 +1,15 @@
+// The flooded cinema: old tiles and paint with water lines, rust, varnish, and puddles where the roof lets go.
+#pragma once
+#include "/Afterlight/AfterlightCommon.ush"
+
+struct FAlTheatre
+{
+	Texture2D normalMap, noiseMap, decay, decayN;
+	SamplerState normalMapSampler, noiseMapSampler, decaySampler, decayNSampler;
+	float3 world, rest; float4 details, spec, drip[3]; float2 st; float time; int room; bool hasNormal, mapped;
+
+	bool tankWet(float3 p) { return p.y < -.13 && p.y > -5.064 && p.x > -8.016 && p.x < 8.016 && p.z > -154.016 && p.z < -134.224; }
+	float tankMargin(float2 p) { float2 s = min(p - vec2(-8., -154.), vec2(8., -134.24) - p); return min(s.x, s.y); }
+
+#include "/Afterlight/Ported/TheatreBody.ush"
+};

@@ -1,0 +1,25 @@
+// Body of the second hall's material.
+float Moved = UV1.y > 1.5 ? 1. : 0.;
+AL_PIXEL(px, Moved)
+FAlSecond s;
+s.normalMap = Relief; s.normalMapSampler = ReliefSampler; s.noiseMap = Noise; s.noiseMapSampler = NoiseSampler; s.mineralMap = Mineral; s.mineralMapSampler = MineralSampler;
+s.world = px.World; s.rest = px.Rest; s.st = px.St; s.time = View.GameTime; s.hasNormal = HasRelief > .5; s.mapped = HasArt > .5; s.terrace = vec4(1.); s.aggregate = HasRelief > .5 && HasArt > .5; s.art = Art; s.artSampler = ArtSampler;
+s.details = float4(UV3, UV2); s.spec = float4(AlRough(UV1.x), UV1.y - 2. * Moved, Kind, 0.);
+int kind = int(Kind + .5);
+float4 texel = s.mapped ? textureGrad(Art, px.St, px.Du, px.Dv) : vec4(1.);
+float3 color = texel.rgb * VColor * VColor, N = px.G;
+float rough = s.spec.r, metal = s.spec.g, reflectance = .04;
+Glow = color * s.details.z * Power;
+if (kind == 31)
+{
+	float3 rip = textureGrad(Noise, px.St * 4.51, px.Du * 4.51, px.Dv * 4.51).rgb - .5;
+	float lead = 1. - smoothstep(.009, .057, luminance(color)), cosine = sat(abs(px.Eye.y));
+	float path = rsqrt(1. - (1. - cosine * cosine) / 2.31);
+	float3 stained = pow(max(vec3(.0001), color), vec3(path * (1. + .139 * rip.g)));
+	Glow = lerp(stained * (4.48 + .85 * rip.g - .83 * distance(px.St, vec2(.5))) * (1. - .84 * glfifth(1. - cosine)), vec3(0.), lead) * Daylight;
+	color = vec3(.03, .027, .024); rough = .4;
+}
+else s.surface(color, rough, reflectance, N, px.G, kind, AlPitch(UV1.x), px.Dx, px.Dy, px.Du, px.Dv, px.Distance);
+Normal = AL_NORMAL(N, Moved); Rough = rough; Metal = saturate(metal); Occ = 1.; Spec = saturate(reflectance / .08);
+Mask = Cut > 0. ? step(Cut, texel.a) : 1.; Under = sqrt(saturate(color)) * (kind == 2 ? .45 : .6);
+return color;

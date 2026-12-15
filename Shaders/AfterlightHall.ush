@@ -1,0 +1,157 @@
+// The first hall: plaster, faience, the drained pool's tiles, concrete and a few hundred kinds of junk.
+#pragma once
+#include "/Afterlight/AfterlightCommon.ush"
+
+// Rings on the standing water: where (web metres), when, how strong. The game fills them as drops fall and feet land.
+static const float4 drip[3] = { float4(0., 0., 0., -1e6), float4(0., 0., 0., -1e6), float4(0., 0., 0., -1e6) };
+static const float4 stepWave[6] = { float4(0., 0., -1e6, 0.), float4(0., 0., -1e6, 0.), float4(0., 0., -1e6, 0.), float4(0., 0., -1e6, 0.), float4(0., 0., -1e6, 0.), float4(0., 0., -1e6, 0.) };
+// Puddles of the back rooms and of the deck: centre and radii.
+static const float4 Back[9] = { float4(-9.57, -24.65, .46, .79), float4(4.2, -28.45, .64, .42), float4(2.868, -21.219, .31, .41), float4(-6.42, -20.3, 1.33, 1.10), float4(1.48, -29.12, 2.40, 1.67), float4(-10.8, -19.87, .82, 1.58), float4(-12.72, -24.86, 1.39, 2.52), float4(-11.41, -29.44, .91, 2.22), float4(-6.52, -28.26, .94, .48) };
+static const float4 Deck[7] = { float4(-2.31, 13.43, 1.54, .71), float4(-7.28, 14.95, 1.13, 1.17), float4(-12.79, -1.79, 1.26, 2.84), float4(-13.42, 6.42, .69, 1.91), float4(-.13, 4.27, .81, 2.25), float4(.04, -8.51, 1.1, 2.17), float4(-5.68, -14.5, 1.42, .82) };
+
+struct FAlHall
+{
+	Texture2D albedoMap, normalMap, microMap, bleedMap, weather, weatherN, traces, noiseMap;
+	SamplerState albedoMapSampler, normalMapSampler, microMapSampler, bleedMapSampler, weatherSampler, weatherNSampler, tracesSampler, noiseMapSampler;
+	float3 vWorld, vNormal, vColor, vLight;
+	float2 vUV, stDx, stDy, uvDx, uvDy;
+	float normalGain, time;
+	int propFamily;
+	bool soft, cutout, exterior, hasNormal, frontFacing;
+
+#include "/Afterlight/Ported/HallBody.ush"
+
+	float basin(float2 p, float2 c, float2 radii) { float2 q = (p - c) / radii; return 1. - dot(q, q); }
+
+	float2 wetPatch(float3 p, float3 dc, float4 variation, float2 dx, float2 dy)
+	{
+		float2 xz = p.xz;
+		float pool = -6.;
+		if (vLight.z > 4.5 && vLight.z < 7.5)
+		{
+			pool = max(max(basin(xz, vec2(-8.5, 8.48), vec2(1.66, 1.67)), basin(xz, vec2(-5.71, 7.), vec2(1.33, .81))),
+				max(basin(xz, vec2(-10.87, 10.65), vec2(.77, 1.48)), basin(xz, vec2(-2.11, 9.52), vec2(.55, .94))));
+		}
+		else if (p.x > 5.65) pool = basin(xz, vec2(8.97, -7.72), vec2(1.11, 1.77));
+		else
+		{
+			if (p.z < -15.9) for (int i = 0; i < 9; i++) pool = max(pool, basin(xz, Back[i].xy, Back[i].zw));
+			if (p.z > -16.6) for (int j = 0; j < 7; j++) pool = max(pool, basin(xz, Deck[j].xy, Deck[j].zw));
+		}
+		if (pool < -5.25) return vec2(0.);
+		float4 breaks = textureGrad(noiseMap, xz * .28 + vec2(.33, .86), dx * .28, dy * .28);
+		float4 stains = textureGrad(noiseMap, xz * .83, dx * .83, dy * .83);
+		float hollow = pool * .39 + (variation.g - .5) * .94 + (breaks.r - .5) * .975 + (stains.g - .5) * .38;
+		hollow += (stains.a - .5) * .23 + (breaks.a - .5) * .17;
+		hollow -= max(0., luminance(dc) - .15) * (vLight.z > 4.5 ? .24 : .93);
+		float2 tip = xz - vec2(2.868, -21.219);
+		hollow = max(hollow, .22 - 5. * dot(tip, tip));
+		return vec2(smoothstep(-.55, .12, hollow), smoothstep(.108, .151, hollow));
+	}
+
+	float3 mappedNormal(float3 N, float3 ts, float3 dx, float3 dy, float2 du, float2 dv)
+	{
+		float3 c1 = cross(dy, N), c2 = cross(N, dx);
+		float3 T = c1 * du.x + c2 * dv.x, B = c1 * du.y + c2 * dv.y;
+		float m = rsqrt(max(1.e-24, max(dot(T, T), dot(B, B))));
+		return normalize(ts.x * T * m + ts.y * B * m + max(.18, ts.z) * N);
+	}
+
+	void Shade(FAlPixel px, int kind, float roughness, float metalness, float opacity, bool hasMap, bool finished, bool loose,
+		out float3 dc, out float3 detail, out float r, out float metal, out float pores, out float a, out float film)
+	{
+		float3 P = px.World, N = px.G, dpdx = px.Dx, dpdy = px.Dy;
+		float2 du = px.Du, dv = px.Dv;
+		vWorld = P; vNormal = N; vUV = px.St; uvDx = du; uvDy = dv; frontFacing = px.Front;
+		bool rubber = kind == 0 && !finished && !loose && vLight.x < 0. && vLight.y < -.5;
+		bool textile = !rubber && (propFamily == 10 || propFamily == 14);
+		float tiling = soft && propFamily == 14 ? 5.67 : 1.;
+		float2 mapUV = vUV * tiling;
+		float4 texel = hasMap ? textureGrad(albedoMap, mapUV, du * tiling, dv * tiling) : vec4(1.);
+		dc = texel.rgb * vColor; a = opacity * texel.a; r = roughness; metal = metalness; pores = 0.; film = 0.;
+		float2 coords = faceCoords(P, N);
+		bool flat1 = abs(N.y) > .68, useX = abs(N.z) > abs(N.x);
+		stDx = flat1 ? dpdx.xz : vec2(useX ? dpdx.x : dpdx.z, dpdx.y);
+		stDy = flat1 ? dpdy.xz : vec2(useX ? dpdy.x : dpdy.z, dpdy.y);
+		float4 variation;
+		if (kind == 0 && !finished)
+		{
+			float2 k = vec2(.71, -.83);
+			variation = soft ? textureGrad(noiseMap, vUV * .312, du * .312, dv * .312) : textureGrad(noiseMap, (P.xy + P.z * k) * .157, (dpdx.xy + dpdx.z * k) * .157, (dpdy.xy + dpdy.z * k) * .157);
+			if (soft && propFamily == 14)
+			{
+				// The dye follows the whole garment; only the threads repeat.
+				float3 colour = textureGrad(albedoMap, vUV, du, dv).rgb, local = textureGrad(albedoMap, mapUV, du * 12., dv * 12.).rgb;
+				dc = colour * clamp((texel.rgb + .017) / (local + .017), .51, 1.52) * vColor;
+				variation = vec4(.5);
+			}
+		}
+		else variation = textureGrad(noiseMap, coords * .157, stDx * .157, stDy * .157);
+		float3 tangent = hasNormal ? textureGrad(normalMap, mapUV, du * tiling, dv * tiling).xyz * 2. - 1. : vec3(0., 0., 1.);
+		tangent.xy *= normalGain;
+		if (kind == 0 && !finished && !loose) propFinish(P, N, dpdx, dpdy, du, dv, dc, tangent, r, metal, pores);
+		if (kind == 4)
+		{
+			float3 chips = textureGrad(microMap, coords * .48, stDx * .48, stDy * .48).xyz * 2. - 1.;
+			tangent.xy = chips.xy * .72; du = stDx; dv = stDy;
+			float stains = textureGrad(bleedMap, coords * .32, stDx * .32, stDy * .32).r;
+			dc *= .59 + .69 * stains + .28 * (variation.a - .35);
+			a *= smoothstep(.025, .24, stains + variation.a * .25);
+			pores = .18 * smoothstep(.022, .23, dot(chips.xy, chips.xy));
+		}
+		if (kind == 0 || kind == 7) dc *= 1. + (variation.b - .5) * .39 + (variation.g - .5) * .18;
+		float glaze = 0.;
+		if (finished && kind == 1) { ceramic(coords, P, N, variation, dc, tangent, r, glaze, pores); du = stDx; dv = stDy; }
+		else if (kind == 10) { if (abs(N.z) > .94 && abs(P.z) > 17.) { weathering(coords, P, variation, dc, tangent, r, pores); du = stDx; dv = stDy; } }
+		else if (finished)
+		{
+			if (vLight.z > 9.5) faience(coords, P, variation, dc, tangent, r, glaze, pores);
+			else if (vLight.z > 3.5 && (vLight.z < 7.5 || vLight.z > 8.5 || P.y <= 1.55)) { ceramic(coords, P, N, variation, dc, tangent, r, glaze, pores); du = stDx; dv = stDy; }
+			else if (vLight.z > .5) { weathering(coords, P, variation, dc, tangent, r, pores); du = stDx; dv = stDy; }
+		}
+		if (loose)
+		{
+			float scuff = smoothstep(.33, .80, variation.g * .71 + variation.a * .29), nick = smoothstep(.055, .185, length(tangent.xy));
+			glaze = (1. - nick) * (.98 - .26 * scuff);
+			tangent.xy *= 1. - glaze * .67;
+			r = lerp(.73, .132 + .098 * scuff, glaze);
+			pores = .17 * nick;
+		}
+		if (kind == 1 && !finished) { groundFinish(coords, variation, dc, tangent); du = stDx; dv = stDy; }
+		float2 water = vec2(0.);
+		if (kind == 1 && N.y > .81)
+		{
+			bool tile = vLight.z > 4.5, inclined = tile && P.z < 5.49 && P.z > -14.;
+			float4 extra = textureGrad(noiseMap, P.xz * .305 + .17, dpdx.xz * .305, dpdy.xz * .305);
+			water = inclined ? vec2(max(smoothstep(1.95, 2.685, -P.y), .1 + .2 * extra.r), 0.) : wetPatch(P, dc, variation, dpdx.xz, dpdy.xz);
+			if (!tile)
+			{
+				float2 cell = abs(frac((P.xz + vec2(1.23, .046)) / 3.5) - .5) * 3.5, fw = abs(dpdx.xz) + abs(dpdy.xz);
+				float footprint = .003 + .51 * lerp(fw.x, fw.y, step(cell.y, cell.x));
+				float seam = jointCover(min(cell.x, cell.y), .008 + .006 * (variation.a - .5), footprint);
+				dc *= (1. - .43 * smoothstep(.30, .75, variation.b * extra.g + .33 * extra.r)) * (1. - .48 * seam);
+				dc *= .71 + .36 * variation.r + .12 * extra.b;
+				float aggregate = smoothstep(.017, .13, dot(tangent.xy, tangent.xy));
+				pores = max(.36 * seam, .18 * aggregate * (1. - variation.a));
+				r = clamp(.65 + .16 * extra.g + .12 * aggregate + .14 * seam, .64, .97);
+			}
+			dc *= lerp(1., lerp(.35, .76, glaze), water.x);
+			r = lerp(r, min(r, lerp(.29, .145, glaze)), water.x);
+			r = lerp(r, .087, water.y);
+			pores *= 1. - water.y;
+			tangent.xy *= lerp(1. - .23 * water.x, .016, water.y);
+			tangent.xy += (extra.rg - .5) * (.008 * water.y);
+		}
+		if (kind == 12)
+		{
+			float damp = smoothstep(.39, .75, .49 * variation.b + .35 * variation.r + .16 * textureGrad(noiseMap, P.xz * .617, dpdx.xz * .617, dpdy.xz * .617).g);
+			float grain = smoothstep(.016, .145, dot(tangent.xy, tangent.xy));
+			pores = .18 * grain * (1. - .74 * damp);
+			r = lerp(.84 + .13 * grain, .345 + .17 * grain, damp);
+			dc *= 1. - .38 * damp; tangent.xy *= 1. - .35 * damp;
+		}
+		film = water.y;
+		detail = mappedNormal(N, tangent, dpdx, dpdy, du, dv);
+		r = clamp(r, .05, 1.);
+	}
+};

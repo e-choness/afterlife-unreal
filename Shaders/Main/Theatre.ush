@@ -1,0 +1,23 @@
+// Body of the theatre's material.
+float Moved = UV1.y > 1.5 ? 1. : 0.;
+AL_PIXEL(px, Moved)
+FAlTheatre s;
+s.normalMap = Relief; s.normalMapSampler = ReliefSampler; s.noiseMap = Noise; s.noiseMapSampler = NoiseSampler;
+s.decay = Decay; s.decaySampler = DecaySampler; s.decayN = DecayN; s.decayNSampler = DecayNSampler;
+s.world = px.World; s.rest = px.Rest; s.st = px.St; s.time = View.GameTime; s.room = int(Room + .5); s.hasNormal = HasRelief > .5; s.mapped = HasArt > .5;
+s.details = float4(UV3, UV2); s.spec = float4(AlRough(UV1.x), UV1.y - 2. * Moved, Kind, 0.);
+s.drip[0] = s.drip[1] = s.drip[2] = vec4(0., 0., 0., -12.);
+bool fired = Kind > 34.5 && Kind < 36.5;
+int kind = int(Kind + .5) - (fired ? 32 : 0);
+float2 uv = px.St;
+if (fired) { float2 block = floor(uv * 8. + .000023); uv += floor(vec2(s.hashCell(block + .31), s.hashCell(.67 - block)) * 16.) / 16.; }
+float4 texel = s.mapped ? textureGrad(Art, uv, px.Du, px.Dv) : vec4(1.);
+float3 color = texel.rgb * VColor * VColor, N, coatN;
+float rough = s.spec.r, metal = s.spec.g;
+Glow = color * s.details.z * Power;
+float3 finish = s.surface(color, rough, metal, N, coatN, px.G, kind, AlPitch(UV1.x), px.Dx, px.Dy, uv, px.Du, px.Dv, px.Distance);
+Normal = AL_NORMAL(lerp(N, coatN, saturate(finish.x * 1.4)), Moved); Rough = rough; Metal = saturate(metal); Occ = saturate(finish.z);
+bool cloth = kind == 10 || kind == 11 || kind == 33;
+Spec = saturate(lerp(kind == 2 ? .048 : kind == 5 ? .034 : cloth ? .024 : .04, .022, finish.x) / .08);
+Mask = Cut > 0. ? step(Cut, texel.a) : 1.; Under = color * (kind == 17 ? vec3(.9, 1.1, .6) : vec3(.4));
+return color;

@@ -1,0 +1,22 @@
+// The second hall and the Iris room: new tiles, plastics, rubber, vinyl, and stone sampled from a solid block.
+#pragma once
+#include "/Afterlight/AfterlightCommon.ush"
+
+struct FAlSecond
+{
+	Texture2D art, normalMap, noiseMap; Texture3D mineralMap;
+	SamplerState artSampler, normalMapSampler, noiseMapSampler, mineralMapSampler;
+	float3 world, rest; float4 details, spec, terrace; float2 st; float time; bool hasNormal, mapped, aggregate;
+
+	float4 mineralAt(float3 p, float level) { return mineralMap.SampleLevel(mineralMapSampler, p, max(0., level)); }
+	void poolVolume(float3 p, out float4 rim, out float top, out float bottom)
+	{
+		rim = vec4(-11., -90., 5., -64.); top = -.13; bottom = -2.72;
+		if (p.x > 13. && p.z > -56.) { rim = vec4(15.5, -51.5, 25.5, -37.5); bottom = -1.55; }
+		else if (p.x > 10.) { rim = vec4(16., -82., 25., -70.); bottom = -.38; }
+		else if (p.z > -60.) { rim = vec4(-4., -57.8, -1., -55.); top = -.03; bottom = -.125; }
+	}
+	float poolMargin(float2 p, float4 rim) { float2 s = min(p - rim.xy, rim.zw - p); return min(s.x, s.y); }
+
+#include "/Afterlight/Ported/SecondBody.ush"
+};

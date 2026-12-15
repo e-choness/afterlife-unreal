@@ -1,0 +1,42 @@
+// Body of the material Les Marées and Nocturne share.
+float Moved = UV1.y > 1.5 ? 1. : 0.;
+AL_PIXEL(px, Moved)
+FAlWorn s;
+s.normalMap = Relief; s.normalMapSampler = ReliefSampler; s.noiseMap = Noise; s.noiseMapSampler = NoiseSampler; s.weathering = Weathering; s.weatheringSampler = WeatheringSampler;
+bool indoor = Indoor > .5;
+float3 site = indoor ? vec3(29., 0., -260.) : vec3(29., 0., -178.);
+px.World -= site; if (Moved < .5) px.Rest -= site;
+s.rest = px.Rest; s.st = px.St; s.time = View.GameTime; s.hasNormal = HasRelief > .5; s.mapped = HasArt > .5; s.indoor = indoor; s.survey = Survey > .5; s.photoTiles = PhotoTiles > .5;
+s.details = float4(UV3, UV2); s.spec = float4(AlRough(UV1.x), UV1.y - 2. * Moved, Kind, AlPitch(UV1.x));
+bool fired = !indoor && Kind > 34.5 && Kind < 36.5;
+int kind = int(Kind + .5) - (fired ? 32 : 0);
+if (!indoor)
+{
+	if (kind == 37) kind = 3;
+	else if (kind == 44) kind = 0;
+	else if (kind >= 40 && kind <= 45) kind = kind == 40 ? 10 : kind == 41 ? 9 : kind == 42 ? 6 : kind == 45 ? 1 : 14;
+}
+else if (kind == 35) kind = 15;
+float2 uv = s.artUV(px.St, fired);
+float4 texel = s.mapped ? textureGrad(Art, uv, px.Du, px.Dv) : vec4(1.);
+float3 color = texel.rgb * VColor * VColor, N = px.G;
+float rough = s.spec.r, metal = s.spec.g;
+bool tube = indoor && (kind == 32 || kind == 33), lit = tube || indoor && (kind == 18 || kind == 34);
+Glow = color * s.details.z * (indoor ? (kind == 32 ? Neon : kind == 34 ? Arcade : PowerNight) : Power);
+WornSurface wear = (WornSurface)0;
+if (!lit) wear = s.surface(color, rough, metal, N, px.G, kind == 33 ? 10 : kind, kind == 33 ? 0. : AlPitch(UV1.x), px.Dx, px.Dy, uv, px.Du, px.Dv, px.Distance);
+if (kind == 10 || kind == 11 || kind == 33 || kind == 5 || kind == 2 && metal < .08) s.softSurface(color, rough, N, wear, px.G, kind == 33 ? 10 : kind, px.Dx, px.Dy, px.Du, px.Dv, px.Distance);
+if (tube) { color = lerp(vec3(.21, .194, .165), color, .04 + .96 * sat(s.details.z * Neon)); rough = .14; }
+if (!indoor && Rain > 0.)
+{
+	// Open to the sky? The rain map holds, for every spot of the site, how far a drop falls before it lands.
+	float3 w = px.World + site + px.G * .05;
+	float2 at = (w.xz - RainPlace.xy) / RainPlace.z + .5; float sky = 0.;
+	for (int i = 0; i < 4; i++) sky += step(RainHeight - w.y, RainTop.SampleLevel(RainTopSampler, at + (vec2(i & 1, i >> 1) - .5) * .0011, 0.).r * .01 + .09);
+	s.Wet(px, kind, Rain, any(abs(at - .5) > .499) ? 1. : sky * .25, wear, color, rough, N);
+}
+if (indoor && (kind == 3 || kind == 4) && px.World.y > -.025 && px.World.y < .012 && px.G.y > .94 && px.World.z < 16.61 && px.World.x > -15.68 && px.World.x < 10.68) s.Deck(px, wear, color, rough, N);
+Normal = AL_NORMAL(N, Moved); Rough = clamp(rough, .05, 1.); Metal = saturate(metal); Occ = 1. - .39 * saturate(wear.cavity);
+Spec = saturate((kind == 10 || kind == 11 || kind == 33 ? .024 : .04) / .08);
+Mask = Cut > 0. ? step(Cut, texel.a) : 1.; Under = color * (kind == 17 ? vec3(.9, 1.1, .55) : vec3(.35));
+return color;

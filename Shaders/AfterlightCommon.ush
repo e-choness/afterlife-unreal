@@ -1,0 +1,74 @@
+// What the ported surfaces share: GLSL's constructors and helpers, and the pixel they shade.
+// Everything is computed in the web build's own frame (x right, y up, z towards the viewer, metres), which is
+// Unreal's with y and z swapped and divided by 100. Screen derivatives flip with the vertical axis.
+#pragma once
+
+float2 vec2(float a) { return float2(a, a); }
+float2 vec2(float2 a) { return a; }
+float2 vec2(float a, float b) { return float2(a, b); }
+float3 vec3(float a) { return float3(a, a, a); }
+float3 vec3(float3 a) { return a; }
+float3 vec3(float a, float b, float c) { return float3(a, b, c); }
+float3 vec3(float2 a, float b) { return float3(a, b); }
+float3 vec3(float a, float2 b) { return float3(a, b); }
+float4 vec4(float a) { return float4(a, a, a, a); }
+float4 vec4(float a, float b, float c, float d) { return float4(a, b, c, d); }
+float4 vec4(float3 a, float b) { return float4(a, b); }
+float sat(float v) { return saturate(v); }
+float2 sat(float2 v) { return saturate(v); }
+float3 sat(float3 v) { return saturate(v); }
+float glmod(float a, float b) { return a - b * floor(a / b); }
+float luminance(float3 c) { return dot(c, float3(.2126, .7152, .0722)); }
+float glfifth(float x) { float a = x * x; return a * a * x; }
+
+#define textureGrad(T, uv, a, b) T.SampleGrad(T##Sampler, uv, a, b)
+#define textureLod(T, uv, l) T.SampleLevel(T##Sampler, uv, l)
+
+// Unreal's centimetres, z up, to the web build's metres, y up, and back.
+float3 AlWeb(float3 v) { return v.xzy; }
+
+struct FAlPixel
+{
+	float3 World;  // where the pixel is
+	float3 Rest;   // the same point on the piece before it moved
+	float3 G;      // the surface's own normal, in the frame of Rest
+	float3 Dx, Dy; // the footprint of the pixel, in the frame of Rest
+	float2 St, Du, Dv;
+	float3 Eye;
+	float Distance;
+	bool Front;
+};
+
+#define AL_PIXEL(px, MovedBy) \
+	FAlPixel px; \
+	{ \
+		float3 AlPos = WSHackToFloat(GetWorldPosition(Parameters)); \
+		float3 AlNrm = normalize(Parameters.TangentToWorld[2]); \
+		AL_DERIVATIVES \
+		px.World = AlWeb(AlPos) * .01; \
+		px.Front = Parameters.TwoSidedSign > 0.; \
+		px.Rest = px.World; \
+		if (MovedBy > .5) \
+		{ \
+			float3x3 AlM = GetLocalToWorld3x3(Parameters); \
+			px.Rest = AlWeb(WSMultiplyDemote(GetWorldPosition(Parameters), GetWorldToLocal(Parameters))) * .01; \
+			AlNrm = mul(AlM, AlNrm); AlDx = mul(AlM, AlDx); AlDy = mul(AlM, AlDy); \
+		} \
+		px.G = AlWeb(AlNrm); \
+		px.Dx = AlWeb(AlDx) * .01; px.Dy = -AlWeb(AlDy) * .01; \
+		px.St = UV0; px.Du = AlUx; px.Dv = -AlUy; \
+		px.Eye = AlWeb(Parameters.CameraVector); px.Distance = length(GetTranslatedWorldPosition(Parameters)) * .01; \
+	}
+
+#if USE_ANALYTIC_DERIVATIVES && NUM_TEX_COORD_INTERPOLATORS
+#define AL_DERIVATIVES float3 AlDx = Parameters.WorldPosition_DDX, AlDy = Parameters.WorldPosition_DDY; float2 AlUx = Parameters.TexCoords_DDX[0], AlUy = Parameters.TexCoords_DDY[0];
+#else
+#define AL_DERIVATIVES float3 AlDx = ddx(AlPos), AlDy = ddy(AlPos); float2 AlUx = ddx(UV0), AlUy = ddy(UV0);
+#endif
+
+// A normal found in the piece's frame, back in Unreal's world.
+#define AL_NORMAL(n, MovedBy) (MovedBy > .5 ? normalize(mul(AlWeb(n), GetLocalToWorld3x3(Parameters))) : normalize(AlWeb(n)))
+
+// One coordinate carries the tile pitch in millimetres and, behind the point, the roughness.
+float AlPitch(float v) { return floor(v) * .001; }
+float AlRough(float v) { return saturate((frac(v) - .01) / .98); }

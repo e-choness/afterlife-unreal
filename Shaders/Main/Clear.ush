@@ -1,0 +1,39 @@
+// Body of every see-through material: window panes with their dirt, glasses, droplets, plastic sheets, falling water.
+float Moved = UV1.y > 1.5 ? 1. : 0.;
+AL_PIXEL(px, 0.)
+float3 color; float alpha, rough; float3 N = px.G; Glow = vec3(0.);
+float4 texel = HasArt > .5 ? textureGrad(Art, px.St, px.Du, px.Dv) : vec4(1.);
+float edge = pow(saturate(1. - abs(dot(N, px.Eye))), 4.);
+float4 haze = textureGrad(Noise, px.St * vec2(.732, .191), px.Du * vec2(.732, .191), px.Dv * vec2(.732, .191));
+if (Surface > -.5)
+{
+	float3 tint = VColor * VColor * 2.; int kind = int(Surface + .5);
+	if (kind == 5 || kind == 8)
+	{
+		float dirt = sqrt(luminance(texel.rgb));
+		color = lerp(vec3(.041, .062, .069), vec3(.39, .435, .39), dirt) * tint;
+		alpha = saturate((kind == 8 ? .43 : .19) + dirt * .79 + edge * .37); if (kind == 8 && dirt < .079) alpha = 0.;
+		rough = .12 + .5 * dirt;
+	}
+	else { color = texel.rgb * tint; alpha = saturate(Opacity0 * texel.a + edge * .4); rough = Rough0; }
+}
+else
+{
+	int kind = int(Kind + .5); color = texel.rgb * VColor * VColor; alpha = saturate(texel.a * VAlpha); rough = AlRough(UV1.x);
+	if (kind == 19)
+	{
+		// Falling water: long strands that break up into froth on the way down.
+		float t = View.GameTime; float2 q = vec2(px.St.x, px.St.y - t * 2.6);
+		float4 spray = textureGrad(Noise, q * vec2(2.31, .513), px.Du * 2.31, px.Dv * .513), ripple = textureGrad(Noise, q * vec2(6.245, 1.39) + .119 * spray.gb, px.Du * 6.2, px.Dv * 1.39);
+		float breaker = smoothstep(.35, .764, .64 * spray.a + .36 * ripple.g);
+		N = normalize(px.G + .6 * vec3(spray.gr - .5, ripple.a - .5)); color = lerp(vec3(.05, .09, .1), vec3(.8, .86, .86), breaker); alpha = saturate(.16 + .55 * breaker + edge * .3); rough = .08;
+	}
+	else if (kind == 7 || kind == 8 || kind == 20 || kind == 23)
+	{
+		float res = smoothstep(.372, .79, haze.g * .76 + haze.a * .24);
+		alpha = saturate(alpha + edge * .45 + .06 * res); rough = clamp(rough + .1 * res, .03, .6);
+	}
+	Glow = color * UV2.x * Power;
+}
+Normal = AL_NORMAL(N, 0.); Rough = clamp(rough, .03, 1.); Metal = 0.; Occ = 1.; Spec = .55; Mask = alpha; Under = color;
+return color;

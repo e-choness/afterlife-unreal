@@ -1,0 +1,68 @@
+// Les Marées and Nocturne share one set of worn materials. Rain and wet decks are added on top.
+#pragma once
+#include "/Afterlight/AfterlightCommon.ush"
+
+struct WornSurface { float grout, cavity, porosity, glaze; };
+
+struct FAlWorn
+{
+	Texture2D normalMap, noiseMap, weathering;
+	SamplerState normalMapSampler, noiseMapSampler, weatheringSampler;
+	float3 rest; float4 details, spec; float2 st; float time; bool hasNormal, mapped, indoor, survey, photoTiles;
+
+#include "/Afterlight/Ported/WornBody.ush"
+
+	// Thin films follow the relief, recesses fill first, and only a joined film turns the surface into a mirror.
+	void Wet(FAlPixel px, int kind, float rain, float sky, WornSurface wear, inout float3 base, inout float rough, inout float3 N)
+	{
+		bool cloth = kind == 10 || kind == 11 || kind == 33;
+		float3 P = px.World, G = px.G;
+		float2 drain = lerp(vec2(rest.x + rest.z, .21 * rest.y), rest.xz, abs(G.y));
+		float2 ddxD = lerp(vec2(px.Dx.x + px.Dx.z, .21 * px.Dx.y), px.Dx.xz, abs(G.y)), ddyD = lerp(vec2(px.Dy.x + px.Dy.z, .21 * px.Dy.y), px.Dy.xz, abs(G.y));
+		float4 patches = textureGrad(noiseMap, drain * .213, ddxD * .213, ddyD * .213), grain = textureGrad(noiseMap, drain * 1.61, ddxD * 1.61, ddyD * 1.61);
+		float horizontal = smoothstep(.47, .99, G.y), film = patches.r * .61 + grain.b * .243 + patches.b * .147;
+		float wash = sat(rain * (.086 + .914 * sky) * (.741 + .37 * horizontal + .686 * (film - .5)));
+		float wet = cloth ? wash * .471 : wash, poolable = 1. - smoothstep(.09, .31, abs(P.y));
+		float puddle = wet * horizontal * poolable * smoothstep(.419, .651, patches.g * .81 + grain.b * .19);
+		if (kind == 17) { wet *= .237; rough = max(.558, rough); puddle = 0.; }
+		float absorbed = cloth ? wet : wear.porosity * wet;
+		base *= 1. - .37 * absorbed;
+		float sheet = smoothstep(.206, .94, wet + .395 * (film - .5) - .253 * absorbed);
+		if (cloth) { sheet *= .36 * wet; puddle = 0.; }
+		puddle = sat(puddle + .24 * wear.grout * sheet * horizontal * poolable);
+		float coat = max(puddle, sheet * (.43 + .57 * wear.glaze));
+		rough *= 1. - .219 * wet;
+		rough = lerp(rough, .117 + .085 * grain.a, coat * (.36 + .44 * wear.glaze));
+		rough = lerp(rough, .069 + .028 * patches.g, puddle);
+		N = normalize(lerp(N, G, .233 * coat + .646 * puddle));
+		// Drops landing: rings that live a third of a second on a jittered grid.
+		if (puddle * sky * rain > .02 && px.Distance < 11.)
+		{
+			float2 q = P.xz * 5.3, cell = floor(q), slope = vec2(0.);
+			for (int i = 0; i < 2; i++)
+			{
+				float h = hashCell(cell + i * 17.3), t = frac(time * (1.1 + h) + h * 9.);
+				float2 at = cell + .5 + (vec2(hashCell(cell + 3.1 + floor(time * (1.1 + h) + h * 9.)), hashCell(cell - 7.7 + floor(time * (1.1 + h) + h * 9.))) - .5) * .7, d = q - at;
+				float l = length(d), w = sin((l - t * .55) * 46.) * exp(-pow(abs(l - t * .55) * 9., 2.)) * (1. - t);
+				slope += d / max(l, .02) * w; q += 11.37; cell = floor(q);
+			}
+			N = normalize(N + vec3(slope.x, 0., slope.y) * .22 * puddle * rain);
+		}
+	}
+	// The bath's deck, glazed by what swimmers carried out.
+	void Deck(FAlPixel px, WornSurface wear, inout float3 color, inout float rough, inout float3 N)
+	{
+		float4 damp4 = textureGrad(noiseMap, rest.xz * .099, px.Dx.xz * .099, px.Dy.xz * .099);
+		float damp = .2 + .8 * smoothstep(.35, .68, .84 * damp4.r + .42 * damp4.g - .06);
+		float holes = max(wear.porosity, smoothstep(.35, .65, rough)), film = damp * (1. - .94 * holes) * (1. - .93 * wear.grout);
+		color *= 1. - damp * (.13 + .28 * holes);
+		rough = lerp(rough, min(rough, .102), film * .81);
+		N = normalize(lerp(N, px.G, film * (.69 - .35 * wear.cavity)));
+	}
+	float2 artUV(float2 uv, bool fired)
+	{
+		if (!fired) return uv;
+		float2 block = floor(uv * 8. + .000023);
+		return uv + floor(vec2(hashCell(block + .31), hashCell(.67 - block)) * 16.) / 16.;
+	}
+};

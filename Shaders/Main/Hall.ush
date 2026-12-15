@@ -1,0 +1,26 @@
+// Body of the first hall's material.
+AL_PIXEL(px, 0.)
+FAlHall s;
+s.albedoMap = Art; s.albedoMapSampler = ArtSampler; s.normalMap = Relief; s.normalMapSampler = ReliefSampler;
+s.microMap = Micro; s.microMapSampler = MicroSampler; s.bleedMap = Bleed; s.bleedMapSampler = BleedSampler;
+s.weather = Weather; s.weatherSampler = WeatherSampler; s.weatherN = WeatherN; s.weatherNSampler = WeatherNSampler;
+s.traces = Traces; s.tracesSampler = TracesSampler; s.noiseMap = Noise; s.noiseMapSampler = NoiseSampler;
+s.vColor = VColor * VColor * 2.; s.vLight = float3(UV1, UV2.x);
+s.normalGain = Bump; s.time = View.GameTime; s.propFamily = int(Family + .5); s.soft = Soft > .5; s.cutout = Cut > 0.;
+s.exterior = Outside > .5; s.hasNormal = HasRelief > .5;
+float3 hallColor, hallDetail; float hallRough, hallMetal, hallPores, hallAlpha, hallFilm;
+s.Shade(px, int(Surface + .5), Rough0, Metal0, Opacity0, HasArt > .5, Finished > .5, Loose > .5, hallColor, hallDetail, hallRough, hallMetal, hallPores, hallAlpha, hallFilm);
+Normal = AL_NORMAL(hallDetail, 0.); Rough = hallRough; Metal = saturate(hallMetal); Occ = 1. - .8 * saturate(hallPores); Spec = .5;
+Mask = Fade > .5 ? step(InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8), hallAlpha) : (Cut > 0. ? step(Cut, hallAlpha) : 1.);
+Glow = vec3(0.); Under = Surface > 2.5 && Surface < 3.5 ? hallColor * vec3(.95, 1.05, .5) : hallColor * .35;
+if (Surface > 5.5 && Surface < 6.5) { hallColor = vec3(.62, .69, .63); Rough = .15; }
+if (Surface > 8.5 && Surface < 9.5)
+{
+	// The drained pool's last water: black, stained, almost still.
+	float4 bw = textureGrad(Noise, px.World.xz * .157, px.Dx.xz * .157, px.Dy.xz * .157);
+	float dirt = smoothstep(.34, .79, bw.g * .68 + bw.r * .32 + .17 * bw.a);
+	hallColor = lerp(vec3(.016, .031, .028), vec3(.044, .045, .02), dirt); Rough = .055 + .073 * dirt; Metal = 0.; Occ = 1.;
+	float2 wave = textureGrad(Noise, px.World.xz * .347 + vec2(.004, .009) * s.time, px.Dx.xz * .347, px.Dy.xz * .347).rg - .5;
+	Normal = AL_NORMAL(normalize(vec3(wave.x * .03, 1., wave.y * .03)), 0.);
+}
+return hallColor;
