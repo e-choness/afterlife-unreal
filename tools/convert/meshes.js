@@ -6,7 +6,7 @@
 //   the first hall keeps its own layout: colour = sqrt(rgb/2), uv1 = light.xy, uv2 = light.z, 0
 const fs = require('fs'), path = require('path');
 const [, , SRC, OUT] = process.argv; fs.mkdirSync(OUT, { recursive: true });
-const OFFSET = { hall: [0, 0, 0], second: [0, 0, 0], theatre: [0, 0, 0], marees: [29, 0, -178], nocturne: [29, 0, -260] };
+const OFFSET = { hall: [0, 0, 0], second: [0, 0, 0], theatre: [0, 0, 0], marees: [29, 0, -178], nocturne: [29, 0, -260], gallery: [29, 0, -178] };
 const ROOM = { foyer: 1, lobby: 1, house: 2, seats: 2, tank: 3, regie: 4, stair: 5, plunge: 6, sheet: 6, roller: 6, jardin: 7, outside: 8 };
 const CELL = 8, VB = 6 * 4 + 4 + 8 * 4, SLOTS = 60; // Nanite keeps four UV sets and 64 materials
 const SOFT = new Set([10, 11, 17, 18, 19, 20, 21, 22, 23, 31, 33, 44]);
@@ -15,12 +15,13 @@ const half = h => { const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, f = h & 1
 const mover = (section, row) => section === 'second' || section === 'theatre' && row <= 88 ? row : 0;
 const surfaceOf = (b) => { const t = b.material.name; return b.wet === 3 ? 9 : b.wet ? 1 : t === 'yardShade' || t === 'courtyardContact' ? 11 : t === 'yardPaving' ? 12 : t === 'glass' ? 2 : t.startsWith('yardLeaf') ? 3 : t.startsWith('graf') ? 4 : t === 'paneBroken' ? 8 : t.startsWith('pane') ? 5 : t === 'glint' ? 6 : t === 'ceiling' ? 10 : t === 'plaster' || t === 'paint' || t === 'damaged' ? 7 : 0; };
 
-for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne').split(',')) {
+for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,gallery').split(',')) {
   const L = JSON.parse(fs.readFileSync(`${SRC}/${section}/batches.json`)), hall = section === 'hall', off = OFFSET[section];
   const materials = new Map(), groups = new Map(), collision = new Map(), lights = [], floorTris = [];
   let total = 0;
   for (const b of L) {
-    if (b.missing || hall && ['linkEnvelope'].includes(b.material.name)) continue;
+    if (b.missing || hall && ['linkEnvelope', 'blackwater'].includes(b.material.name)) continue;
+    if (section === 'gallery') { b.map = b.uniforms.surface?.name || null; b.cut = b.uniforms.alphaCut || 0; }
     const buf = fs.readFileSync(`${SRC}/${section}/${String(b.i).padStart(3, '0')}.bin`); const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
     const T = { Float32Array, Int16Array, Uint16Array, Uint8Array, Uint32Array }; const at = n => { const a = b.attributes[n]; return a && new T[a.type](ab, a.offset, a.count * a.item); };
     const n = b.attributes.position.count, P = at('position'), N = at('normal'), UV = at('uv');
@@ -74,7 +75,7 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne')
       f((d.P[i * 3] - origin[0]) * 100); f((d.P[i * 3 + 2] - origin[2]) * 100); f((d.P[i * 3 + 1] - origin[1]) * 100);
       f(d.N[i * 3] / 32767); f(d.N[i * 3 + 2] / 32767); f(d.N[i * 3 + 1] / 32767);
       if (hall) { for (let k = 0; k < 3; k++) vb[o++] = Math.round(255 * Math.min(1, Math.sqrt(Math.max(0, half(d.col[i * 3 + k])) / 2))); vb[o++] = 255; f(d.UV[i * 2]); f(d.UV[i * 2 + 1]); f(d.lit[i * 3]); f(d.lit[i * 3 + 1]); f(d.lit[i * 3 + 2]); f(0); f(0); f(0); }
-      else { for (let k = 0; k < 4; k++) vb[o++] = d.tint[i * 4 + k]; f(d.UV[i * 2]); f(d.UV[i * 2 + 1]); f(d.fin[i * 4 + 3] + .01 + .98 * d.fin[i * 4] / 255); f(d.fin[i * 4 + 1] / 255 + (g.row ? 2 : 0)); f(d.flg[i * 4 + 1] / 255 * 16); f(d.flg[i * 4 + 2] / 255); f(d.ext[i * 2] * .001); f(d.ext[i * 2 + 1] * .001); }
+      else { for (let k = 0; k < 4; k++) vb[o++] = d.tint[i * 4 + k]; f(d.UV ? d.UV[i * 2] : 0); f(d.UV ? d.UV[i * 2 + 1] : 0); f(d.fin[i * 4 + 3] + .01 + .98 * d.fin[i * 4] / 255); f(d.fin[i * 4 + 1] / 255 + (g.row ? 2 : 0)); f(d.flg ? d.flg[i * 4 + 1] / 255 * 16 : 0); f(d.flg ? d.flg[i * 4 + 2] / 255 : 0); f(d.ext ? d.ext[i * 2] * .001 : 1); f(d.ext ? d.ext[i * 2 + 1] * .001 : 1); }
     }
     meshes.push({ name: `${section}_${g.key.replace(/[|]/g, '_').replace(/\+/g, 'x').replace(/-/g, 'n')}`, part: g.part, row: g.row, translucent: g.glassy, origin: g.row ? off : origin.map((v, k) => v + off[k]), verts: count, vOffset: put(vb), indices: I.length, iOffset: put(Uint32Array.from(I)), sections });
   }
