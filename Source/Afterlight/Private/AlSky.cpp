@@ -76,6 +76,13 @@ AAlSky::AAlSky()
 	Grade->SetupAttachment(RootComponent);
 	Grade->bUnbound = true;
 
+	Glass.ToSun = FVector(-.251, -.271, .929);
+	Glass.Sun = FLinearColor(11.02f, 9.52f, 8.34f);
+	Glass.SkyLight = Evening.SkyLight;
+	Well.ToSun = FVector(-.8028, .1709, .5713);
+	Well.Sun = FLinearColor(2.92f, 1.743f, .878f);
+	Well.FogDensity = .02f;
+
 	Storm.ToSun = FVector(.4174, -.8995, .1295);
 	Storm.Sun = FLinearColor(2.82f, 1.483f, .762f);
 	Storm.SkyTint = FLinearColor(.52f, .66f, 1.f);
@@ -142,11 +149,29 @@ void AAlSky::BeginPlay()
 	NextStrike = FMath::FRandRange(6.f, 16.f);
 }
 
+/** The Iris hall: x 7.7 to 33.3 m, z -57.2 to -31.7 m. */
+static bool InGlass(const FVector& P) { return P.X > 772 && P.X < 3328 && P.Y > -5723 && P.Y < -3174; }
+
 FAlMood AAlSky::At(const FVector& Where) const
 {
 	// Along the walk (y, centimetres): the old baths to -164 m, the wave hall to -226 m, then the night.
 	const float Sea = FMath::SmoothStep(16400.f, 17100.f, float(-Where.Y)), Dark = FMath::SmoothStep(22500.f, 23000.f, float(-Where.Y));
-	return Mix(Mix(Evening, Storm, Sea), Night, Dark);
+	if (InGlass(Where)) return Glass;
+	return Mix(Mix(Mix(Evening, Well, FMath::SmoothStep(9650.f, 9950.f, float(-Where.Y))), Storm, Sea), Night, Dark);
+}
+
+void AAlSky::Dye(bool bGlass)
+{
+	if (bGlass == bDyed) return;
+	bDyed = bGlass;
+	Sun->SetLightFunctionMaterial(bGlass ? Pane.Get() : nullptr);
+	if (!bGlass) return;
+	// The tile is centred on the pane (Shaders/Main/Pane.ush).
+	constexpr double Tile = 2600;
+	Sun->SetLightFunctionScale(FVector(Tile));
+	Sun->LightFunctionFadeDistance = 20000;
+	const FRotationMatrix Axes((-Glass.ToSun).Rotation());
+	Sun->SetWorldLocation(FVector(2050, -4450, 1136) - (Axes.GetScaledAxis(EAxis::Y) + Axes.GetScaledAxis(EAxis::Z)) * Tile * .5);
 }
 
 void AAlSky::Apply(const FAlMood& Mood)
@@ -217,5 +242,6 @@ void AAlSky::Tick(float Seconds)
 		const float Pulse = Flash * FMath::Square(FMath::Abs(FMath::Sin(Flash * 11.f)));
 		Mood.SkyLight *= 1 + 9 * Pulse * Mood.Rain;
 	}
+	Dye(InGlass(Eye));
 	Apply(Mood);
 }

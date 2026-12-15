@@ -12,6 +12,7 @@
 #include "Materials/MaterialExpressionSceneTexture.h"
 #include "Materials/MaterialExpressionSingleLayerWaterMaterialOutput.h"
 #include "Materials/MaterialExpressionTextureObjectParameter.h"
+#include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
 #include "Materials/MaterialInstanceConstant.h"
@@ -261,9 +262,23 @@ void UAlImportCommandlet::BuildWorldAssets()
 			const float L = FMath::Pow(2.f, Ev);
 			const float Power = .62f + .29f * (1 - FMath::SmoothStep(.017f, .068f, L));
 			const float Gain = FMath::Clamp(FMath::Pow(.104f / L, Power), .385f, 7.8f);
-			Iris->FloatCurve.AddKey(Ev, FMath::Log2(Gain * L / .18f));
+			// Unreal looks it up by EV100, three stops above the luminance's logarithm.
+			Iris->FloatCurve.AddKey(Ev + 3, FMath::Log2(Gain * L / .18f));
 		}
 		Save(Iris);
+	}
+	{
+		FMaker K(TEXT("M_Pane"), World);
+		K.M->MaterialDomain = MD_LightFunction;
+		auto* N = K.Node(TEXT("Pane"), nullptr, CMOT_Float3);
+		auto* Map = K.Add<UMaterialExpressionTextureObjectParameter>();
+		Map->ParameterName = TEXT("Glass");
+		Map->Texture = Picture(TEXT("/iris/iris.webp"));
+		K.In(N, TEXT("Glass"), Map);
+		K.In(N, TEXT("Uv"), K.Add<UMaterialExpressionTextureCoordinate>());
+		K.In(N, TEXT("ToSun"), K.Vector(TEXT("ToSun"), FLinearColor(-.251f, -.271f, .929f)));
+		K.M->GetEditorOnlyData()->EmissiveColor.Connect(0, N);
+		K.Done();
 	}
 	Grid(TEXT("SM_Water"), 16, 16);
 	Grid(TEXT("SM_Waves"), 96, 240);

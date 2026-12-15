@@ -62,12 +62,18 @@ public:
 	FOnStrike OnStrike;
 
 	UPROPERTY(EditAnywhere, Category = "Afterlight") FAlMood Evening;
+	/** Under the glass ceiling, whose prisms turn the sun into a well of coloured light. */
+	UPROPERTY(EditAnywhere, Category = "Afterlight") FAlMood Glass;
+	/** The cinema and the hall over its tank. */
+	UPROPERTY(EditAnywhere, Category = "Afterlight") FAlMood Well;
 	UPROPERTY(EditAnywhere, Category = "Afterlight") FAlMood Storm;
 	UPROPERTY(EditAnywhere, Category = "Afterlight") FAlMood Night;
 	/** Stops added by the player, -2 to 2. */
 	UPROPERTY(EditAnywhere, Category = "Afterlight") float Exposure = 0;
 
 	UPROPERTY(EditAnywhere, Category = "Afterlight") TObjectPtr<UMaterialInterface> Lens;
+	/** The light function that dyes the sun under the glass ceiling. */
+	UPROPERTY(EditAnywhere, Category = "Afterlight") TObjectPtr<UMaterialInterface> Pane;
 	UPROPERTY(EditAnywhere, Category = "Afterlight") TObjectPtr<UMaterialInterface> Depths;
 	UPROPERTY(EditAnywhere, Category = "Afterlight") TObjectPtr<UCurveFloat> Iris;
 	UPROPERTY(EditAnywhere, Category = "Afterlight") TObjectPtr<UMaterialParameterCollection> World;
@@ -83,6 +89,8 @@ public:
 
 private:
 	void Apply(const FAlMood& Mood);
+	void Dye(bool bGlass);
+	bool bDyed = false;
 
 	FAlMood Current;
 	float Flash = 0, NextStrike = 9;

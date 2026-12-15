@@ -11,7 +11,9 @@
 #include "Components/VolumetricCloudComponent.h"
 #include "Curves/CurveFloat.h"
 #include "Dom/JsonObject.h"
+#include "Components/RectLightComponent.h"
 #include "Engine/PointLight.h"
+#include "Engine/RectLight.h"
 #include "Engine/SpotLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -88,7 +90,8 @@ struct FBuilder
 		L->SetCastShadows(true);
 		// A lamp's own shade and glass do not block it.
 		L->SetAffectTranslucentLighting(true);
-		Owner->Tags.Add(FName(Section));
+		Owner->Tags.Add(FName(Section.Contains(TEXT("/")) ? Section : Section / TEXT("lamps")));
+		Owner->Tags.Add(FName(Section.Contains(TEXT("/")) ? *FPaths::GetPath(Section) : *Section)); // for its switch
 		return L;
 	}
 };
@@ -111,6 +114,7 @@ void UAlImportCommandlet::BuildLevel()
 	Sky->Iris = Load<UCurveFloat>(FString(Home) + TEXT("/World/C_Iris"));
 	Sky->World = Load<UMaterialParameterCollection>(FString(Home) + TEXT("/World/MPC_World"));
 	Sky->Clouds->SetMaterial(LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst")));
+	Sky->Pane = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Afterlight/Materials/M_Pane.M_Pane"));
 	Sky->RerunConstructionScripts();
 
 	// Water: name, look, x0 z0 x1 z1, top, bottom (web metres), absorption.
@@ -189,6 +193,7 @@ void UAlImportCommandlet::BuildLevel()
 					(*Group)->TryGetStringField(TEXT("name"), Label);
 					const TArray<TSharedPtr<FJsonValue>>& M = (*Group)->GetArrayField(TEXT("matrix"));
 					Mover = B.Spawn<AAlMover>(Pose(M), Label.IsEmpty() ? FString::Printf(TEXT("%s %d"), Section, Row) : Label, Name / TEXT("Moving"));
+					Mover->Tags.Add(FName(Name / Part));
 					// The converter names them; what they do follows from the name.
 					if (Label.StartsWith(TEXT("Vestiaire")) || Label.StartsWith(TEXT("Acc")))
 					{
@@ -218,8 +223,8 @@ void UAlImportCommandlet::BuildLevel()
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetGenerateOverlapEvents(false);
 			C->SetCanEverAffectNavigation(false);
-			if (bClear) C->SetCastShadow(false);
-			A->Tags.Add(FName(Name));
+			if (bClear || Part == TEXT("lantern")) C->SetCastShadow(false); // the light function is the glass's shadow
+			A->Tags.Add(FName(Name / Part));
 			++Pieces;
 		}
 		for (const TSharedPtr<FJsonValue>& V : Json->GetArrayField(TEXT("solids")))
@@ -271,8 +276,8 @@ void UAlImportCommandlet::BuildLevel()
 		const FVector Globes[] = { { 8.445, 3.055, -47 }, { 8.445, 3.055, -42 }, { 32.555, 3.055, -47 }, { 32.555, 3.055, -42 }, { 17.31, 3.055, -32.445 }, { 23.69, 3.055, -32.445 }, { 14.4, 3.55, -62 }, { 20.5, 3.55, -62 },
 			{ 12.73, 2.38, -65.364 }, { 16.07, 2.38, -65.364 }, { 17.45, 2.38, -63.67 }, { 17.45, 2.38, -60.33 }, { 18.83, 2.38, -58.63 }, { 22.17, 2.38, -58.63 } };
 		for (int32 I = 0; I < UE_ARRAY_COUNT(Globes); ++I)
-			Lamps += B.Lamp(Place(Globes[I].X, Globes[I].Y, Globes[I].Z), FLinearColor(1, .559f, .21f) * ((I == 6 || I == 7 ? 1.32f : .29f) * UE_PI), 12, 0, FVector::ForwardVector, 0, TEXT("second"), TEXT("Globe")) != nullptr;
-		auto Tube = [&](FVector At, FVector Along, FLinearColor Flux) { Lamps += B.Lamp(Place(At.X, At.Y, At.Z), Flux * float(UE_PI * Along.Size() * .208), 4, 0, FVector::DownVector, 80, TEXT("second"), TEXT("Tube")) != nullptr; };
+			Lamps += B.Lamp(Place(Globes[I].X, Globes[I].Y, Globes[I].Z), FLinearColor(1, .559f, .21f) * ((I == 6 || I == 7 ? 1.32f : .6f) * UE_PI * 1.6f), 12, 0, FVector::ForwardVector, 0, I < 6 ? TEXT("second/court") : TEXT("second/link"), TEXT("Globe")) != nullptr;
+		auto Tube = [&](FVector At, FVector Along, FLinearColor Flux) { Lamps += B.Lamp(Place(At.X, At.Y, At.Z), Flux * float(UE_PI * Along.Size() * 1.6), 10, 0, FVector::DownVector, 80, At.Z > -42 ? TEXT("second/passage") : At.Z > -49 ? TEXT("second/changing") : At.Z > -60 ? TEXT("second/showers") : TEXT("second/gallery"), TEXT("Tube")) != nullptr; };
 		const double Ys[] = { 2.51, 1.99, 2.11, 2.46 }, Zs[] = { -33.16, -35.86, -38.45, -40.85 }, Power[] = { .45, .66, 1.77, 2.88 };
 		for (int32 I = 0; I < 4; ++I) Tube(FVector(-2.885, Ys[I], Zs[I]), FVector(.543, 0, 0), FMath::Lerp(FLinearColor(1, .648f, .291f), FLinearColor(.69f, .94f, 1), I / 3.f) * float(Power[I]));
 		const FLinearColor White(2.77f, 3.04f, 3.33f);
@@ -287,7 +292,8 @@ void UAlImportCommandlet::BuildLevel()
 	}
 	// The cinema's, from its uniforms: position and size, colour, the axis of the shade and what kind it is.
 	{
-		const TArray<TSharedPtr<FJsonValue>>& F = LoadJson(Source / TEXT("capture/export/uniforms.json"))->GetObjectField(TEXT("theatre"))->GetArrayField(TEXT("fixture"));
+		const TSharedPtr<FJsonObject> Uniforms = LoadJson(Source / TEXT("capture/export/uniforms.json"));
+		const TArray<TSharedPtr<FJsonValue>>& F = Uniforms->GetObjectField(TEXT("theatre"))->GetArrayField(TEXT("fixture"));
 		for (int32 I = 0; I + 11 < F.Num(); I += 12)
 		{
 			auto At = [&](int32 K) { return F[I + K]->AsNumber(); };
@@ -298,6 +304,25 @@ void UAlImportCommandlet::BuildLevel()
 			Lamps += B.Lamp(Place(At(0), At(1), At(2)) + Axis * 6, FLinearColor(At(4), At(5), At(6)) * float(UE_PI), At(3) * 25, 0, Axis, Cone, TEXT("theatre"), FString::Printf(TEXT("Fixture %d"), Kind)) != nullptr;
 		}
 	}
+
+	// Daylight that comes to the cinema through its tank: down from the surface, and out through the great window.
+	auto Sheet = [&](const FVector& At, const FVector& Axis, double Wide, double High, FLinearColor Candela, const TCHAR* Label)
+	{
+		ARectLight* A = B.Spawn<ARectLight>(FTransform(Axis.Rotation(), At), Label, TEXT("theatre/Lights"));
+		URectLightComponent* L = A->RectLightComponent;
+		L->SetMobility(EComponentMobility::Movable);
+		L->SetIntensityUnits(ELightUnits::Candelas);
+		L->SetIntensity(Candela.GetMax());
+		L->SetLightColor(Candela / Candela.GetMax(), false);
+		L->SetSourceWidth(Wide);
+		L->SetSourceHeight(High);
+		L->SetBarnDoorLength(0);
+		L->SetAttenuationRadius(2600);
+		A->Tags.Add(TEXT("theatre/lamps"));
+		++Lamps;
+	};
+	Sheet(Place(0, -.3, -144.1), FVector::DownVector, 1900, 1550, FLinearColor(48, 92, 90), TEXT("Tank surface"));
+	Sheet(Place(0, -2.4, -133.9), FVector::YAxisVector, 1560, 430, FLinearColor(1.5f, 9.f, 10.f), TEXT("Tank window"));
 
 	// Where each chapter starts.
 	const TSharedPtr<FJsonObject> Poses = LoadJson(Source / TEXT("capture/reference/poses.json"));

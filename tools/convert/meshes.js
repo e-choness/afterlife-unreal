@@ -21,9 +21,9 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
   let total = 0;
   for (const b of L) {
     if (b.missing || hall && ['linkEnvelope', 'blackwater'].includes(b.material.name)) continue;
-    if (section === 'gallery') { b.map = b.uniforms.surface?.name || null; b.cut = b.uniforms.alphaCut || 0; }
+    if (section === 'gallery') { if ([44, 49, 50].includes(b.i)) continue; /* empty: the page fills them while it runs */ b.map = b.uniforms.surface?.name || b.uniforms.art?.name || null; b.normalMap ||= b.uniforms.normalMap?.name || null; b.cut = b.uniforms.alphaCut || 0; }
     const buf = fs.readFileSync(`${SRC}/${section}/${String(b.i).padStart(3, '0')}.bin`); const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-    const T = { Float32Array, Int16Array, Uint16Array, Uint8Array, Uint32Array }; const at = n => { const a = b.attributes[n]; return a && new T[a.type](ab, a.offset, a.count * a.item); };
+    const T = { Float32Array, Int8Array, Int16Array, Uint16Array, Uint8Array, Uint32Array }; const at = n => { const a = b.attributes[n]; return a && new T[a.type](ab, a.offset, a.count * a.item); };
     const n = b.attributes.position.count, P = at('position'), N = at('normal'), UV = at('uv');
     const idx = b.index ? new T[b.index.type](ab, b.index.offset, b.index.count) : Uint32Array.from({ length: n }, (_, i) => i);
     const tint = at('tint'), fin = at('finish'), flg = at('flags'), ext = at('extent'), col = at('color'), lit = at('lightData'), mar = at('margins');
@@ -56,7 +56,9 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
       for (const i of [idx[t], idx[t + 1], idx[t + 2]]) for (let k = 0; k < 3; k++) { const v = P[i * 3 + k]; if (v < g.lo[k]) g.lo[k] = v; if (v > g.hi[k]) g.hi[k] = v; }
       // Collision: pieces you would bump into or stand on.
       const solid = !row && !glassy && (hall ? !/Leaf|paper|litter|fabric|graf|rags|rug|canvas|polyfilm|glint|Shade|Contact|film|kraft/i.test(b.material.name) : !SOFT.has(kind) && !b.cut) && (big > .7 || (big > .35 && Math.min(ex, ez) > .3));
-      if (solid) { const ck = `${Math.floor(cx / 12)}_${Math.floor(cz / 12)}`; let c = collision.get(ck); if (!c) collision.set(ck, c = []); for (const i of [idx[t], idx[t + 1], idx[t + 2]]) c.push(P[i * 3] + off[0], P[i * 3 + 1] + off[1], P[i * 3 + 2] + off[2]); }
+      // Scenery nobody can reach stands where other rooms are: it must not be felt there.
+      const far = hall ? part === 'yard' : ['gardens', 'east', 'outside', 'horizon'].includes(part) || part === 'hotel' && cz + off[2] > -171;
+      if (solid && !far) { const ck = `${Math.floor(cx / 12)}_${Math.floor(cz / 12)}`; let c = collision.get(ck); if (!c) collision.set(ck, c = []); for (const i of [idx[t], idx[t + 1], idx[t + 2]]) c.push(P[i * 3] + off[0], P[i * 3 + 1] + off[1], P[i * 3 + 2] + off[2]); }
       if (flg && flg[a * 4 + 1] > 0 && !row) { const c = idx[t + 1], d = idx[t + 2]; const u = [0, 1, 2].map(k => P[c * 3 + k] - P[a * 3 + k]), v = [0, 1, 2].map(k => P[d * 3 + k] - P[a * 3 + k]); const X = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const area = Math.hypot(...X) / 2; let e = em.get(r); if (!e) em.set(r, e = { area: 0, c: [0, 0, 0], n: [0, 0, 0], rgb: [0, 0, 0], p: 0, lo: [...lo.subarray(r * 3, r * 3 + 3)], hi: [...hi.subarray(r * 3, r * 3 + 3)], kind, map: b.map || null, part }); const pw = flg[a * 4 + 1] / 255 * 16; e.area += area; e.p += pw * area; for (let k = 0; k < 3; k++) { e.c[k] += area * (P[a * 3 + k] + P[c * 3 + k] + P[d * 3 + k]) / 3; e.n[k] += X[k] / 2; e.rgb[k] += area * pw * (tint[a * 4 + k] / 255) ** 2; } }
     }
     for (const e of em.values()) if (e.area > 1e-5) lights.push({ part: e.part, kind: e.kind, map: e.map, at: e.c.map((v, k) => +(v / e.area + off[k]).toFixed(3)), area: +e.area.toFixed(5), power: +(e.p / e.area).toFixed(3), rgb: e.rgb.map(v => +(v / e.p).toFixed(3)), n: e.n.map(v => +(v / e.area).toFixed(3)), size: [0, 1, 2].map(k => +(e.hi[k] - e.lo[k]).toFixed(3)) });

@@ -38,7 +38,7 @@ void Fill(UStaticMesh* Mesh, FMeshDescription&& Description, bool bNanite)
 }
 }
 
-void UAlImportCommandlet::ImportMeshes(const FString& Section)
+void UAlImportCommandlet::ImportMeshes(const FString& Section, bool bOnlySolids)
 {
 	const TSharedPtr<FJsonObject> Json = LoadJson(Source / TEXT("meshes") / Section + TEXT(".json"));
 	TUniquePtr<IFileHandle> File(FPlatformFileManager::Get().GetPlatformFile().OpenRead(*(Source / TEXT("meshes") / Section + TEXT(".bin"))));
@@ -61,6 +61,7 @@ void UAlImportCommandlet::ImportMeshes(const FString& Section)
 
 	for (const TSharedPtr<FJsonValue>& Value : Json->GetArrayField(TEXT("meshes")))
 	{
+		if (bOnlySolids) break;
 		const TSharedPtr<FJsonObject> D = Value->AsObject();
 		const int32 NumVerts = D->GetIntegerField(TEXT("verts")), NumIndices = D->GetIntegerField(TEXT("indices"));
 		TArray<FWebVertex> V;

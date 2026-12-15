@@ -1,0 +1,10 @@
+// The sunlight of the Iris hall, dyed by its glass ceiling. The light's tile is TILE centimetres wide; this finds
+// where the ray through a texel of it crosses the pane, and takes the colour of the glass there.
+const float Tile = 2600.; const float3 Corner = float3(1210., -5290., 1136.); const float Wide = 1680.;
+// The light's own axes, from its direction, as Unreal's rotator builds them.
+float3 fwd = normalize(-ToSun.xyz), right = normalize(cross(float3(0., 0., 1.), fwd)), up = cross(fwd, right);
+float3 p = Corner + float3(Wide, Wide, 0.) * .5 + up * (Uv.x - .5) * Tile + right * (Uv.y - .5) * Tile;
+p += fwd * (Corner.z - p.z) / fwd.z;
+float2 uv = (p.xy - Corner.xy) / Wide; float support = max(abs(uv.x - .5), abs(uv.y - .5));
+float3 c = Glass.SampleLevel(GlassSampler, uv, 1.2).rgb;
+return support > .501 ? float3(0., 0., 0.) : pow(c, .855) * (1. - smoothstep(.497, .501, support));

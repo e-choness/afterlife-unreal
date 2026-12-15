@@ -39,12 +39,14 @@ int32 UAlImportCommandlet::Main(const FString& Params)
 	auto Wanted = [&](const TCHAR* S) { return Only.IsEmpty() || Only.Contains(S); };
 	const double Start = FPlatformTime::Seconds();
 
-	if (Steps.Contains(TEXT("textures"))) ImportTextures();
+	if (Steps.Contains(TEXT("textures"))) ImportTextures(Only);
 	if (Steps.Contains(TEXT("masters"))) BuildMasters();
 	if (Steps.Contains(TEXT("materials")))
 		for (const TCHAR* S : Sections) if (Wanted(S)) ImportMaterials(S);
 	if (Steps.Contains(TEXT("meshes")))
 		for (const TCHAR* S : Sections) if (Wanted(S)) ImportMeshes(S);
+	if (Steps.Contains(TEXT("solids")))
+		for (const TCHAR* S : Sections) if (Wanted(S)) ImportMeshes(S, true);
 	if (Steps.Contains(TEXT("world"))) BuildWorldAssets();
 	if (Steps.Contains(TEXT("level"))) BuildLevel();
 
@@ -76,7 +78,7 @@ UTexture* UAlImportCommandlet::Picture(const FString& WebPath) const
 	return Found;
 }
 
-void UAlImportCommandlet::ImportTextures()
+void UAlImportCommandlet::ImportTextures(const TArray<FString>& Only)
 {
 	TArray<FString> Files;
 	IFileManager::Get().FindFiles(Files, *(Source / TEXT("textures/*.png")), true, false);
@@ -84,6 +86,8 @@ void UAlImportCommandlet::ImportTextures()
 	for (const FString& File : Files)
 	{
 		const FString Base = FPaths::GetBaseFilename(File);
+		// "-only=passage" takes the pictures whose names start that way.
+		if (!Only.IsEmpty() && !Only.ContainsByPredicate([&](const FString& O) { return Base.StartsWith(O); })) continue;
 		// Light the web build baked: Lumen works it out.
 		if (Base.Contains(TEXT("_lighting_")) || Base.StartsWith(TEXT("light_"))) continue;
 		FImage Image;

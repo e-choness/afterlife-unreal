@@ -1,5 +1,6 @@
 // The surface of every pool: slow swell, rain, rings where something touched it, and the breaker of the wave basin.
 #pragma once
+#include "/Afterlight/AfterlightCommon.ush"
 
 float2 AlRing(float2 p, float4 ring, float now)
 {

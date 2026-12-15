@@ -2,7 +2,7 @@
 // pool, and the cinema's tank seen through its window. From above, the water's own material already does this, and
 // stops the ray at the surface.
 float2 uv = GetDefaultSceneTextureUV(Parameters, 14); float3 color = SceneTextureLookup(Parameters, uv, 14, false).rgb;
-float3 eye = WSHackToFloat(GetPrimaryCameraOrigin(Parameters)) * .01, ray = -Parameters.CameraVector;
+float3 eye = WSHackToFloat(GetWorldCameraOrigin(Parameters)) * .01, ray = -Parameters.CameraVector;
 float depth = CalcSceneDepth(ViewportUVToBufferUV(GetViewportUV(Parameters))) * .01 / max(.05, dot(ray, View.ViewForward));
 float now = View.GameTime;
 // Centre x, y and half sizes; top, bottom, kind. Metres.
@@ -21,7 +21,7 @@ for (int i = 0; i < 5; i++)
 	float3 kept = exp(-Loss[i] * path); float deep = saturate((hi.z - (eye.z + ray.z * (enter + path * .5))) / 5.);
 	// The sun's shafts, slowly leaning: brightest near the surface.
 	float3 mid = eye + ray * (enter + min(path, 6.) * .5); float beam = sin(mid.x * 1.7 + mid.y * .6 + now * .21) * sin(mid.x * 2.9 - mid.y * 1.3 - now * .17) * .5 + .5;
-	float3 glow = Sky[i] * (.62 + .73 * exp(-deep * 4.)) * (.8 + .5 * beam * exp(-deep * 2.)) * lerp(1., Power, i == 2 ? 1. : 0.);
+	float3 glow = Sky[i] * (.62 + .73 * exp(-deep * 4.)) * (.8 + .5 * beam * exp(-deep * 2.)) * .5 * lerp(1., Power, i == 2 ? 1. : 0.);
 	color = color * kept + glow * (1. - kept);
 }
 return color;

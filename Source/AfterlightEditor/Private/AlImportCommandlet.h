@@ -24,10 +24,10 @@ public:
 	virtual int32 Main(const FString& Params) override;
 
 private:
-	void ImportTextures();
+	void ImportTextures(const TArray<FString>& Only);
 	void BuildMasters();
 	void ImportMaterials(const FString& Section);
-	void ImportMeshes(const FString& Section);
+	void ImportMeshes(const FString& Section, bool bOnlySolids = false);
 	void BuildWorldAssets();
 	void BuildLevel();
 
