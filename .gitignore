@@ -1,0 +1,22 @@
+### Do not push these files to GitHub, they stay local
+CLAUDE.md
+.claude/
+docs/
+
+### Unreal generated output
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+*.sln
+*.slnx
+*.suo
+*.VC.db
+
+### Built by tools/import.ps1, too large for git
+/Content/
+
+### Captures of the web version, conversions and caches
+.work/
+.cache/
