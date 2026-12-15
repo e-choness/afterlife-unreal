@@ -9,9 +9,8 @@ class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UMaterialParameterCollection;
 class UPostProcessComponent;
-class USkyAtmosphereComponent;
 class USkyLightComponent;
-class UVolumetricCloudComponent;
+class UStaticMeshComponent;
 class UCurveFloat;
 
 /** The light and weather of one part of the baths. Light is given as it arrives on the ground. */
@@ -24,13 +23,16 @@ struct AFTERLIGHT_API FAlMood
 	UPROPERTY(EditAnywhere) FVector ToSun = FVector(-.8686, -.4029, .2885);
 	/** What the sun gives a surface that faces it, red, green and blue. */
 	UPROPERTY(EditAnywhere) FLinearColor Sun = FLinearColor(15.8f, 8.29f, 3.48f);
-	UPROPERTY(EditAnywhere) FLinearColor SkyTint = FLinearColor::White;
 	UPROPERTY(EditAnywhere) float SkyLight = 1;
 	UPROPERTY(EditAnywhere) float FogDensity = .012f;
 	UPROPERTY(EditAnywhere) FLinearColor FogGlow = FLinearColor::Black;
 	/** How thick the air is for shafts of light. */
 	UPROPERTY(EditAnywhere) float Air = 1;
-	UPROPERTY(EditAnywhere) float Clouds = 0;
+	/** Which sky: both 0 is the evening. */
+	UPROPERTY(EditAnywhere) float Storm = 0;
+	UPROPERTY(EditAnywhere) float Night = 0;
+	/** The sun's star in the lens. */
+	UPROPERTY(EditAnywhere) float Flare = 1;
 	UPROPERTY(EditAnywhere) float Rain = 0;
 	/** The lens of the seaside chapter: a washed, warmer picture. */
 	UPROPERTY(EditAnywhere) float Maritime = 0;
@@ -70,6 +72,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Afterlight") FAlMood Night;
 	/** Stops added by the player, -2 to 2. */
 	UPROPERTY(EditAnywhere, Category = "Afterlight") float Exposure = 0;
+	/** How much of the small camera's lens shows, and how hard it sharpens. */
+	float Bodycam = 1, Sharpness = .95f;
 
 	UPROPERTY(EditAnywhere, Category = "Afterlight") TObjectPtr<UMaterialInterface> Lens;
 	/** The light function that dyes the sun under the glass ceiling. */
@@ -79,13 +83,13 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Afterlight") TObjectPtr<UMaterialParameterCollection> World;
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UDirectionalLightComponent> Sun;
-	UPROPERTY(VisibleAnywhere) TObjectPtr<USkyAtmosphereComponent> Atmosphere;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USkyLightComponent> SkyLight;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UExponentialHeightFogComponent> Fog;
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UVolumetricCloudComponent> Clouds;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Dome;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UPostProcessComponent> Grade;
 
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> LensNow;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> DomeNow;
 
 private:
 	void Apply(const FAlMood& Mood);

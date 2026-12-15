@@ -1,0 +1,65 @@
+// The three skies of the web version: broken cloud in the evening, the gap in the storm, the moon behind cloud.
+float3 ray = -Parameters.CameraVector.xzy; // y up, z towards the viewer
+float time = View.GameTime; const float3 West = normalize(float3(-.8686, .2885, -.4029)); float3 total = 0.;
+float evening = saturate(1. - Storm - Night);
+#define AL_T(T, uv, l) T.SampleLevel(T##Sampler, uv, l).rgb
+if (evening > .001)
+{
+	float toward = max(.00001, dot(West, ray)), y = saturate(ray.y);
+	float2 dome = float2(atan2(ray.z, ray.x) * .15915494 + .5, asin(y) * .63661977);
+	dome.x += (.0027 * sin(.037 * time) + .00172 * sin(.051 * time + .47)) * smoothstep(.04, .31, y) * (1. - smoothstep(.88, .992, toward));
+	float3 m = AL_T(Stratus, dome, 0.); float horizon = exp(-4.711 * y), veil = exp(-8. * y);
+	float3 air = lerp(float3(.096, .235, .532), float3(.695, .757, .886), horizon);
+	air += float3(.45, .241, .052) * pow(toward, 4.) * (.44 + horizon) + float3(.65, .402, .125) * pow(toward, 32.);
+	float2 p = ray.xz / max(.16, .33 + y);
+	float thin = smoothstep(.57, .8, AL_T(Noise, p * float2(.124, .64) + .11 + float2(.00039, .00028) * time, 0.).x) * AL_T(Noise, p * .24, 0.).r;
+	air += float3(.208, .169, .154) * thin;
+	float3 cloud = float3(.155, .196, .269) * m.g * m.g + float3(1., .693, .439) * m.r * m.r * (1.46 + 1.1 * toward + 5.6 * pow(toward, 14.));
+	float trans = saturate(m.b); float3 c = lerp(air * trans + cloud, air, veil);
+	c += float3(1., .585, .226) * (2.075 * pow(toward, 122.) + 10.4 * pow(toward, 649.)) * trans;
+	c += float3(135., 79., 27.) * smoothstep(.999931, .999972, toward) * Disc;
+	total += c * evening;
+}
+if (Storm > .001)
+{
+	const float3 gap = normalize(float3(.464, .144, -1.)); float q = length(ray - gap);
+	float a = atan2(ray.x, -ray.z) - .4344, e = asin(clamp(ray.y, -1., 1.)), wind = (.0053 * sin(time * .048) + .0032 * sin(time * .022)) * smoothstep(.043, .58, q);
+	float3 C = AL_T(Vault, float2(.5 + a * .15915494 + wind, (e + .11) * .594956), 0.);
+	float3 s = C * float3(.397, .426, .513) + float3(.004, .006, .012); float veil = 1. - smoothstep(.002, .126, e);
+	s = lerp(s, float3(.054, .064, .084) + .143 * C, .75 * veil);
+	float silver = smoothstep(.259, .929, C.r), scatter = exp(-q * 13.4) * (.126 + silver * 1.647) + 2.54 * exp(-q * 64.);
+	s += float3(1., .423, .236) * scatter + silver * float3(.292, .124, .088) * exp(-q * 3.);
+	float3 disc = Disc * float3(1., .75, .459) * (158. * (1. - smoothstep(.0041, .00635, q)) + 9.3 * exp(-q * q * 8130.));
+	// Scud under the vault, on the plane that faces the sun.
+	float3 up = normalize(float3(0., 1., 0.) - gap * gap.y), side = cross(gap, up); float2 at = float2(dot(side, ray), dot(up, ray)) / max(.001, dot(gap, ray)), initial = at * float2(.83333, 2.5);
+	float t = time - 10.59; float2 spot = float2(.523, .434) + float2(-.047 * sin(t * .036), .009 * sin(t * .074)), phase = initial + spot;
+	float weight = (1. - smoothstep(.247, .451, abs(initial.x))) * (1. - smoothstep(.186, .421, abs(initial.y))) * step(q, .632);
+	if (weight > .001)
+	{
+		float2 w = float2(-.00167, .000366) * t; float3 na = AL_T(Noise, phase * .69 + w, .89), nb = AL_T(Noise, phase * 1.41 + w * 1.72, .66);
+		float2 advect = (na.xy + nb.zx - 1.) * float2(.0067, .0123); float3 billows = AL_T(Scud, phase + advect, .07);
+		float exposed = smoothstep(.082, .978, billows.r), warm = pow(max(0., billows.r - billows.b), .916);
+		float3 front = .008 + billows * float3(.39, .451, .604) + float3(.65, .231, .031) * warm + float3(1., .559, .253) * (.22 + .89 * exposed) * exp(-9.57 * q) * (.1 + billows.r);
+		float sum = 0.; for (int j = 0; j < 6; j++) sum += smoothstep(.27, .97, AL_T(Scud, spot + (initial + advect) * lerp(.211, 1., (j + .47) * .163), 1.255 + .43 * (j + .47) * .163).r);
+		front += float3(.047, .018, .008) * sum * exp(-9.74 * q);
+		s = lerp(s, front * (.697 + .303 * exp(-q * 27.3)), weight);
+	}
+	total += (s + disc) * (1. + 7. * Flash * (.4 + C.r)) * Storm;
+}
+if (Night > .001)
+{
+	const float3 moon = normalize(float3(.3131, .1836, -.9318));
+	float azimuth = atan2(ray.x, -ray.z) * .159154943, angle = asin(clamp(ray.y, -1., 1.)) * .63661977;
+	float3 soft = AL_T(Vault, float2(azimuth + .322 + .00026 * time, .044 + angle * .875), 0.), storm = AL_T(Vault, float2(azimuth - .00012 * time, angle * .97 + .106), 1.);
+	float density = dot(soft, float3(.2126, .7152, .0722));
+	float3 s = lerp(float3(.026, .052, .086), float3(.0026, .0063, .017), smoothstep(.03, .81, ray.y)) * (.67 - .56 * saturate(2.44 * density)) + float3(.245, .326, .421) * (soft * .76 + storm * .24);
+	float3 tangent = normalize(cross(moon, float3(0., 1., 0.))); float2 d = float2(dot(tangent, ray), dot(cross(tangent, moon), ray)) / .0157; float r = length(d);
+	if (dot(moon, ray) > .68)
+	{
+		s += (.016 / (.16 + .0033 * r * r) * (.53 + density * .51) + .57 * exp(-r * .74)) * float3(.602, .799, 1.);
+		float3 basins = AL_T(Noise, d * .375 + .743, 1.);
+		s += (1. - smoothstep(.936, 1.052, r)) * float3(9.8, 11., 12.6) * (.43 + .42 * basins.x + .24 * basins.y + .14 * basins.z) * Disc;
+	}
+	total += s * Night;
+}
+return total;

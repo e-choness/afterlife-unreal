@@ -3,9 +3,8 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PostProcessComponent.h"
-#include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
-#include "Components/VolumetricCloudComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Curves/CurveFloat.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -22,12 +21,13 @@ FAlMood Mix(const FAlMood& A, const FAlMood& B, float T)
 	FAlMood M;
 	M.ToSun = FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenVectors(A.ToSun, B.ToSun), T).RotateVector(A.ToSun);
 	M.Sun = FMath::Lerp(A.Sun, B.Sun, T);
-	M.SkyTint = FMath::Lerp(A.SkyTint, B.SkyTint, T);
 	M.SkyLight = FMath::Lerp(A.SkyLight, B.SkyLight, T);
 	M.FogDensity = FMath::Lerp(A.FogDensity, B.FogDensity, T);
 	M.FogGlow = FMath::Lerp(A.FogGlow, B.FogGlow, T);
 	M.Air = FMath::Lerp(A.Air, B.Air, T);
-	M.Clouds = FMath::Lerp(A.Clouds, B.Clouds, T);
+	M.Storm = FMath::Lerp(A.Storm, B.Storm, T);
+	M.Night = FMath::Lerp(A.Night, B.Night, T);
+	M.Flare = FMath::Lerp(A.Flare, B.Flare, T);
 	M.Rain = FMath::Lerp(A.Rain, B.Rain, T);
 	M.Maritime = FMath::Lerp(A.Maritime, B.Maritime, T);
 	M.MaxGain = FMath::Lerp(A.MaxGain, B.MaxGain, T);
@@ -44,14 +44,10 @@ AAlSky::AAlSky()
 	Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
 	Sun->SetupAttachment(RootComponent);
 	Sun->SetMobility(EComponentMobility::Movable);
-	Sun->bAtmosphereSunLight = true;
 	Sun->LightSourceAngle = .53f;
 	Sun->DynamicShadowDistanceMovableLight = 20000;
 	Sun->bCastVolumetricShadow = true;
 	Sun->bCastCloudShadows = false;
-
-	Atmosphere = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Atmosphere"));
-	Atmosphere->SetupAttachment(RootComponent);
 
 	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
 	SkyLight->SetupAttachment(RootComponent);
@@ -67,10 +63,14 @@ AAlSky::AAlSky()
 	Fog->VolumetricFogScatteringDistribution = .55f;
 	Fog->VolumetricFogDistance = 6000;
 
-	Clouds = CreateDefaultSubobject<UVolumetricCloudComponent>(TEXT("Clouds"));
-	Clouds->SetupAttachment(RootComponent);
-	Clouds->LayerBottomAltitude = 1.4f;
-	Clouds->LayerHeight = 4;
+	Dome = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Dome"));
+	Dome->SetupAttachment(RootComponent);
+	Dome->SetMobility(EComponentMobility::Movable);
+	Dome->SetRelativeScale3D(FVector(400));
+	Dome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Dome->SetCastShadow(false);
+	Dome->SetVisibleInRayTracing(false);
+	Dome->bAffectDistanceFieldLighting = false;
 
 	Grade = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Grade"));
 	Grade->SetupAttachment(RootComponent);
@@ -78,28 +78,27 @@ AAlSky::AAlSky()
 
 	Glass.ToSun = FVector(-.251, -.271, .929);
 	Glass.Sun = FLinearColor(11.02f, 9.52f, 8.34f);
-	Glass.SkyLight = Evening.SkyLight;
+	Glass.Flare = 0;
 	Well.ToSun = FVector(-.8028, .1709, .5713);
 	Well.Sun = FLinearColor(2.92f, 1.743f, .878f);
 	Well.FogDensity = .02f;
+	Well.Flare = 0;
 
 	Storm.ToSun = FVector(.4174, -.8995, .1295);
 	Storm.Sun = FLinearColor(2.82f, 1.483f, .762f);
-	Storm.SkyTint = FLinearColor(.52f, .66f, 1.f);
-	Storm.SkyLight = .9f;
+	Storm.Flare = .5f;
 	Storm.FogDensity = .03f;
 	Storm.Air = .6f;
-	Storm.Clouds = 1;
+	Storm.Storm = 1;
 	Storm.Rain = 1;
 	Storm.Maritime = 1;
 
 	Night.ToSun = FVector(.3131, -.9318, .1836);
 	Night.Sun = FLinearColor(.30f, .455f, .655f);
-	Night.SkyTint = FLinearColor(.35f, .6f, 1.f);
-	Night.SkyLight = 1.2f;
+	Night.Flare = .06f;
 	Night.FogDensity = .03f;
 	Night.Air = 2;
-	Night.Clouds = .35f;
+	Night.Night = 1;
 	Night.MaxGain = 2.38f;
 }
 
@@ -139,6 +138,7 @@ void AAlSky::OnConstruction(const FTransform& Transform)
 	S.WeightedBlendables.Array.Reset();
 	LensNow = Lens ? UMaterialInstanceDynamic::Create(Lens, this) : nullptr;
 	if (LensNow) S.WeightedBlendables.Array.Add(FWeightedBlendable(1, LensNow));
+	DomeNow = Dome->GetStaticMesh() && Dome->GetMaterial(0) ? Dome->CreateDynamicMaterialInstance(0, Cast<UMaterialInstanceDynamic>(Dome->GetMaterial(0)) ? Cast<UMaterialInstanceDynamic>(Dome->GetMaterial(0))->Parent.Get() : Dome->GetMaterial(0)) : nullptr;
 	if (Depths) S.WeightedBlendables.Array.Add(FWeightedBlendable(1, Depths));
 	Apply(Evening);
 }
@@ -178,21 +178,20 @@ void AAlSky::Apply(const FAlMood& Mood)
 {
 	Current = Mood;
 	Sun->SetWorldRotation((-Mood.ToSun).Rotation());
-	// The atmosphere dims and reddens what it lets through; ask for what is left to be the light we want.
-	FLinearColor Through = Atmosphere->GetAtmosphereTransmitanceOnGroundAtPlanetTop(Sun);
-	const FLinearColor Outer(Mood.Sun.R / FMath::Max(.05f, Through.R), Mood.Sun.G / FMath::Max(.05f, Through.G), Mood.Sun.B / FMath::Max(.05f, Through.B));
-	const float Lux = FMath::Max(.001f, Outer.GetMax());
-	Sun->SetLightColor(Outer / Lux, false);
+	const float Lux = FMath::Max(.001f, Mood.Sun.GetMax());
+	Sun->SetLightColor(Mood.Sun / Lux);
 	Sun->SetIntensity(Lux);
 	Sun->SetVolumetricScatteringIntensity(Mood.Air);
-	// The sky should not take the sun's warm correction with it.
-	const FLinearColor Cool(Mood.SkyTint.R * Lux / FMath::Max(.01f, Outer.R), Mood.SkyTint.G * Lux / FMath::Max(.01f, Outer.G), Mood.SkyTint.B * Lux / FMath::Max(.01f, Outer.B));
-	Atmosphere->SetSkyLuminanceFactor(Cool / FMath::Max(1.f, Cool.GetMax()));
 	SkyLight->SetIntensity(Mood.SkyLight);
 	Fog->SetFogDensity(Mood.FogDensity);
 	Fog->SetVolumetricFogExtinctionScale(Mood.Air);
 	Fog->SetVolumetricFogEmissive(Mood.FogGlow + FLinearColor(.5f, .6f, .8f) * Flash * .02f);
-	Clouds->SetVisibility(Mood.Clouds > .02f);
+	if (DomeNow)
+	{
+		DomeNow->SetScalarParameterValue(TEXT("Storm"), Mood.Storm);
+		DomeNow->SetScalarParameterValue(TEXT("Night"), Mood.Night);
+		DomeNow->SetScalarParameterValue(TEXT("Flash"), Flash * FMath::Square(FMath::Abs(FMath::Sin(Flash * 11.f))));
+	}
 
 	FPostProcessSettings& S = Grade->Settings;
 	S.AutoExposureBias = Exposure;
@@ -201,6 +200,9 @@ void AAlSky::Apply(const FAlMood& Mood)
 	if (LensNow)
 	{
 		LensNow->SetScalarParameterValue(TEXT("Maritime"), Mood.Maritime);
+		LensNow->SetScalarParameterValue(TEXT("Sunny"), Mood.Flare);
+		LensNow->SetScalarParameterValue(TEXT("Body"), Bodycam);
+		LensNow->SetScalarParameterValue(TEXT("Sharp"), Sharpness);
 		LensNow->SetVectorParameterValue(TEXT("ToSun"), FLinearColor(Mood.ToSun));
 	}
 	if (World && GetWorld() && GetWorld()->IsGameWorld())
@@ -236,12 +238,6 @@ void AAlSky::Tick(float Seconds)
 		}
 	}
 	Flash = FMath::Max(0.f, Flash - Seconds * 2.2f);
-	if (Flash > 0)
-	{
-		// Two or three quick pulses out of the cloud.
-		const float Pulse = Flash * FMath::Square(FMath::Abs(FMath::Sin(Flash * 11.f)));
-		Mood.SkyLight *= 1 + 9 * Pulse * Mood.Rain;
-	}
 	Dye(InGlass(Eye));
 	Apply(Mood);
 }

@@ -1,0 +1,81 @@
+#include "AlUse.h"
+
+#include "Components/BoxComponent.h"
+#include "Components/LightComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialParameterCollection.h"
+
+AAlUse::FOnUse AAlUse::OnUse;
+
+AAlUse::AAlUse()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Touch = CreateDefaultSubobject<UBoxComponent>(TEXT("Touch"));
+	RootComponent = Touch;
+	Touch->SetBoxExtent(FVector(22));
+	Touch->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Touch->SetCollisionObjectType(ECC_WorldDynamic);
+	Touch->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Touch->SetHiddenInGame(true);
+}
+
+void AAlUse::BeginPlay()
+{
+	Super::BeginPlay();
+	Level = bOn ? 1 : 0;
+	if (!Circuit.IsNone())
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+			if (It->ActorHasTag(Circuit))
+				if (ULightComponent* Light = It->FindComponentByClass<ULightComponent>()) Lamps.Add({ Light, Light->Intensity });
+	if (!bOn) Glow(0);
+}
+
+FText AAlUse::Offer() const
+{
+	switch (Kind)
+	{
+	case EAlUse::LightSwitch: return bOn ? NSLOCTEXT("Afterlight", "Off", "E to switch off") : NSLOCTEXT("Afterlight", "On", "E to switch on");
+	case EAlUse::Shower: return bOn ? NSLOCTEXT("Afterlight", "ShowerOff", "E to close the valve") : NSLOCTEXT("Afterlight", "ShowerOn", "E to open the valve");
+	case EAlUse::Phone: return NSLOCTEXT("Afterlight", "Phone", "E to pick up");
+	case EAlUse::Arcade: return NSLOCTEXT("Afterlight", "Arcade", "E to play");
+	case EAlUse::Radio: return bOn ? NSLOCTEXT("Afterlight", "RadioOff", "E to switch the radio off") : NSLOCTEXT("Afterlight", "RadioOn", "E to switch the radio on");
+	case EAlUse::Fountain: return NSLOCTEXT("Afterlight", "Fountain", "E to drink");
+	case EAlUse::Bell: return NSLOCTEXT("Afterlight", "Bell", "E to ring");
+	case EAlUse::Neon: return NSLOCTEXT("Afterlight", "Neon", "E for the sign");
+	default: return bOn ? NSLOCTEXT("Afterlight", "ProjectorOff", "E to stop the projector") : NSLOCTEXT("Afterlight", "ProjectorOn", "E to start the projector");
+	}
+}
+
+void AAlUse::Use(const FVector& Hand)
+{
+	bOn = !bOn;
+	Flicker = bOn ? 1.1f : 0; // old tubes take a while to catch
+	OnUse.Broadcast(this);
+}
+
+void AAlUse::Glow(float Amount)
+{
+	for (const FLamp& Lamp : Lamps) if (Lamp.Light.IsValid()) Lamp.Light->SetIntensity(Lamp.Full * Amount);
+	static const TMap<FName, FName> Powers = { { TEXT("second"), TEXT("PowerSecond") }, { TEXT("theatre"), TEXT("PowerTheatre") }, { TEXT("marees"), TEXT("PowerMarees") }, { TEXT("nocturne"), TEXT("PowerNocturne") }, { TEXT("neon"), TEXT("Neon") }, { TEXT("arcade"), TEXT("Arcade") } };
+	const FName* Power = Powers.Find(Circuit);
+	static TWeakObjectPtr<UMaterialParameterCollection> World;
+	if (!World.IsValid()) World = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Afterlight/World/MPC_World.MPC_World"));
+	if (Power && World.IsValid()) UKismetMaterialLibrary::SetScalarParameterValue(this, World.Get(), *Power, Amount);
+}
+
+void AAlUse::Tick(float Seconds)
+{
+	Super::Tick(Seconds);
+	if (Circuit.IsNone()) return;
+	const float Was = Level;
+	if (bOn && Flicker > 0)
+	{
+		Flicker -= Seconds;
+		const float T = GetWorld()->GetTimeSeconds();
+		Level = Flicker <= 0 ? 1 : (FMath::PerlinNoise1D(T * 17) + FMath::PerlinNoise1D(T * 41 + 3) > .1f - (1.1f - Flicker) * .5f ? .75f : .04f);
+	}
+	else Level = FMath::FInterpTo(Level, bOn ? 1.f : 0.f, Seconds, 14.f);
+	if (FMath::Abs(Was - Level) > .002f) Glow(Level);
+}

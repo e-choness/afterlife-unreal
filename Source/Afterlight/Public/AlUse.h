@@ -1,0 +1,37 @@
+#pragma once
+
+#include "GameFramework/Actor.h"
+#include "AlUse.generated.h"
+
+UENUM()
+enum class EAlUse : uint8 { LightSwitch, Shower, Phone, Arcade, Radio, Fountain, Bell, Neon, Projector };
+
+/** Something a hand can work: a switch, a valve, the payphone, the pinball, the radio. */
+UCLASS()
+class AFTERLIGHT_API AAlUse : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AAlUse();
+	virtual void BeginPlay() override;
+	virtual void Tick(float Seconds) override;
+
+	UPROPERTY(EditAnywhere, Category = "Afterlight") EAlUse Kind = EAlUse::LightSwitch;
+	/** Which lamps a switch works: the tag they carry. */
+	UPROPERTY(EditAnywhere, Category = "Afterlight") FName Circuit;
+	UPROPERTY(EditAnywhere, Category = "Afterlight") bool bOn = true;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<class UBoxComponent> Touch;
+
+	FText Offer() const;
+	void Use(const FVector& Hand);
+	/** Told when one is worked: the sounds listen. */
+	DECLARE_MULTICAST_DELEGATE_OneParam(FOnUse, AAlUse*);
+	static FOnUse OnUse;
+
+private:
+	void Glow(float Amount);
+	struct FLamp { TWeakObjectPtr<class ULightComponent> Light; float Full; };
+	TArray<FLamp> Lamps;
+	float Level = 1, Flicker = 0;
+};

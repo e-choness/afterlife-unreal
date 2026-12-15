@@ -93,7 +93,7 @@ void UAlImportCommandlet::ImportTextures(const TArray<FString>& Only)
 		FImage Image;
 		if (!FImageUtils::LoadImage(*(Source / TEXT("textures") / File), Image)) { UE_LOG(LogAlImport, Warning, TEXT("Cannot read %s"), *File); continue; }
 		UTexture2D* Texture = Make<UTexture2D>(FString::Printf(TEXT("%s/Textures/T_%s"), Home, *Base));
-		const bool bData = Base.EndsWith(TEXT("_n")) || Base == TEXT("noise") || Base == TEXT("surface_traces") || Base == TEXT("marees_weathering") || Base == TEXT("marees_shoredrop");
+		const bool bData = Base.EndsWith(TEXT("_n")) || Base == TEXT("noise") || Base == TEXT("theatre_stratus") || Base == TEXT("surface_traces") || Base == TEXT("marees_weathering") || Base == TEXT("marees_shoredrop");
 		Texture->PreEditChange(nullptr);
 		Image.ChangeFormat(ERawImageFormat::BGRA8, bData ? EGammaSpace::Linear : EGammaSpace::sRGB);
 		Texture->Source.Init(Image);

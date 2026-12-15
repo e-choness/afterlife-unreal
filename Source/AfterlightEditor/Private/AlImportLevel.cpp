@@ -8,7 +8,6 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Components/VolumetricCloudComponent.h"
 #include "Curves/CurveFloat.h"
 #include "Dom/JsonObject.h"
 #include "Components/RectLightComponent.h"
@@ -85,7 +84,7 @@ struct FBuilder
 		L->SetMobility(EComponentMobility::Movable);
 		L->SetIntensityUnits(ELightUnits::Candelas);
 		L->SetIntensity(Power);
-		L->SetLightColor(Candela / Power, false);
+		L->SetLightColor(Candela / Power);
 		L->SetAttenuationRadius(FMath::Clamp(FMath::Sqrt(Power / .004) * 100, 250., 2600.));
 		L->SetCastShadows(true);
 		// A lamp's own shade and glass do not block it.
@@ -113,7 +112,8 @@ void UAlImportCommandlet::BuildLevel()
 	Sky->Depths = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Afterlight/Materials/M_Depths.M_Depths"));
 	Sky->Iris = Load<UCurveFloat>(FString(Home) + TEXT("/World/C_Iris"));
 	Sky->World = Load<UMaterialParameterCollection>(FString(Home) + TEXT("/World/MPC_World"));
-	Sky->Clouds->SetMaterial(LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst")));
+	Sky->Dome->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/EngineSky/SM_SkySphere.SM_SkySphere")));
+	Sky->Dome->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Afterlight/Materials/M_Sky.M_Sky")));
 	Sky->Pane = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Afterlight/Materials/M_Pane.M_Pane"));
 	Sky->RerunConstructionScripts();
 
@@ -174,6 +174,7 @@ void UAlImportCommandlet::BuildLevel()
 				}
 		}
 
+		static const TSet<FString> Far = { TEXT("yard"), TEXT("gardens"), TEXT("east"), TEXT("outside"), TEXT("horizon"), TEXT("hotel") };
 		for (const TSharedPtr<FJsonValue>& V : Json->GetArrayField(TEXT("meshes")))
 		{
 			const TSharedPtr<FJsonObject> D = V->AsObject();
@@ -223,7 +224,13 @@ void UAlImportCommandlet::BuildLevel()
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetGenerateOverlapEvents(false);
 			C->SetCanEverAffectNavigation(false);
-			if (bClear || Part == TEXT("lantern")) C->SetCastShadow(false); // the light function is the glass's shadow
+			if (bClear || D->GetBoolField(TEXT("glow")) || Part == TEXT("lantern")) C->SetCastShadow(false); // the light function is the glass's shadow
+			else if (!Far.Contains(Part))
+			{
+				// AlRooms hides the halls nobody stands in; their walls must go on keeping the sun out of the others.
+				C->bCastHiddenShadow = true;
+				C->bAffectIndirectLightingWhileHidden = true;
+			}
 			A->Tags.Add(FName(Name / Part));
 			++Pieces;
 		}
@@ -277,7 +284,7 @@ void UAlImportCommandlet::BuildLevel()
 			{ 12.73, 2.38, -65.364 }, { 16.07, 2.38, -65.364 }, { 17.45, 2.38, -63.67 }, { 17.45, 2.38, -60.33 }, { 18.83, 2.38, -58.63 }, { 22.17, 2.38, -58.63 } };
 		for (int32 I = 0; I < UE_ARRAY_COUNT(Globes); ++I)
 			Lamps += B.Lamp(Place(Globes[I].X, Globes[I].Y, Globes[I].Z), FLinearColor(1, .559f, .21f) * ((I == 6 || I == 7 ? 1.32f : .6f) * UE_PI * 1.6f), 12, 0, FVector::ForwardVector, 0, I < 6 ? TEXT("second/court") : TEXT("second/link"), TEXT("Globe")) != nullptr;
-		auto Tube = [&](FVector At, FVector Along, FLinearColor Flux) { Lamps += B.Lamp(Place(At.X, At.Y, At.Z), Flux * float(UE_PI * Along.Size() * 1.6), 10, 0, FVector::DownVector, 80, At.Z > -42 ? TEXT("second/passage") : At.Z > -49 ? TEXT("second/changing") : At.Z > -60 ? TEXT("second/showers") : TEXT("second/gallery"), TEXT("Tube")) != nullptr; };
+		auto Tube = [&](FVector At, FVector Along, FLinearColor Flux) { Lamps += B.Lamp(Place(At.X, At.Y - .14, At.Z) /* under its housing */, Flux * float(UE_PI * Along.Size() * 1.6), 10, 0, FVector::DownVector, 80, At.Z > -42 ? TEXT("second/passage") : At.Z > -49 ? TEXT("second/changing") : At.Z > -60 ? TEXT("second/showers") : TEXT("second/gallery"), TEXT("Tube")) != nullptr; };
 		const double Ys[] = { 2.51, 1.99, 2.11, 2.46 }, Zs[] = { -33.16, -35.86, -38.45, -40.85 }, Power[] = { .45, .66, 1.77, 2.88 };
 		for (int32 I = 0; I < 4; ++I) Tube(FVector(-2.885, Ys[I], Zs[I]), FVector(.543, 0, 0), FMath::Lerp(FLinearColor(1, .648f, .291f), FLinearColor(.69f, .94f, 1), I / 3.f) * float(Power[I]));
 		const FLinearColor White(2.77f, 3.04f, 3.33f);
@@ -313,7 +320,7 @@ void UAlImportCommandlet::BuildLevel()
 		L->SetMobility(EComponentMobility::Movable);
 		L->SetIntensityUnits(ELightUnits::Candelas);
 		L->SetIntensity(Candela.GetMax());
-		L->SetLightColor(Candela / Candela.GetMax(), false);
+		L->SetLightColor(Candela / Candela.GetMax());
 		L->SetSourceWidth(Wide);
 		L->SetSourceHeight(High);
 		L->SetBarnDoorLength(0);

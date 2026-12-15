@@ -50,8 +50,10 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
       let cx, cy, cz; if (big <= CELL) { cx = (lo[r * 3] + hi[r * 3]) / 2; cy = (lo[r * 3 + 1] + hi[r * 3 + 1]) / 2; cz = (lo[r * 3 + 2] + hi[r * 3 + 2]) / 2; } else { const c = idx[t + 1], d = idx[t + 2]; cx = (P[a * 3] + P[c * 3] + P[d * 3]) / 3; cy = (P[a * 3 + 1] + P[c * 3 + 1] + P[d * 3 + 1]) / 3; cz = (P[a * 3 + 2] + P[c * 3 + 2] + P[d * 3 + 2]) / 3; }
       const glassy = translucent(kind), m = hallMat || matOf(kind); m.tris++;
       const cell = row ? `m${row}` : `${Math.floor(cx / CELL)}_${Math.floor(cy / CELL)}_${Math.floor(cz / CELL)}`;
-      let key = `${row ? 'move' : 'cell'}|${glassy ? 'T' : 'O'}|${cell}`;
-      let g = groups.get(key); while (g && g.tris.size >= SLOTS && !g.tris.has(m.id)) g = groups.get(key += '+'); if (!g) { g = { key, part, row, glassy, tris: new Map(), lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] }; groups.set(key, g); }
+      // What glows goes apart: it must not shade the lamp that stands for it.
+      const glow = !row && !glassy && !!flg && flg[a * 4 + 1] > 0;
+      let key = `${row ? 'move' : 'cell'}|${glassy ? 'T' : glow ? 'G' : 'O'}|${cell}`;
+      let g = groups.get(key); while (g && g.tris.size >= SLOTS && !g.tris.has(m.id)) g = groups.get(key += '+'); if (!g) { g = { key, part, row, glassy, glow, tris: new Map(), lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] }; groups.set(key, g); }
       let list = g.tris.get(m.id); if (!list) g.tris.set(m.id, list = []); list.push(b.i, idx[t], idx[t + 1], idx[t + 2]);
       for (const i of [idx[t], idx[t + 1], idx[t + 2]]) for (let k = 0; k < 3; k++) { const v = P[i * 3 + k]; if (v < g.lo[k]) g.lo[k] = v; if (v > g.hi[k]) g.hi[k] = v; }
       // Collision: pieces you would bump into or stand on.
@@ -79,7 +81,7 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
       if (hall) { for (let k = 0; k < 3; k++) vb[o++] = Math.round(255 * Math.min(1, Math.sqrt(Math.max(0, half(d.col[i * 3 + k])) / 2))); vb[o++] = 255; f(d.UV[i * 2]); f(d.UV[i * 2 + 1]); f(d.lit[i * 3]); f(d.lit[i * 3 + 1]); f(d.lit[i * 3 + 2]); f(0); f(0); f(0); }
       else { for (let k = 0; k < 4; k++) vb[o++] = d.tint[i * 4 + k]; f(d.UV ? d.UV[i * 2] : 0); f(d.UV ? d.UV[i * 2 + 1] : 0); f(d.fin[i * 4 + 3] + .01 + .98 * d.fin[i * 4] / 255); f(d.fin[i * 4 + 1] / 255 + (g.row ? 2 : 0)); f(d.flg ? d.flg[i * 4 + 1] / 255 * 16 : 0); f(d.flg ? d.flg[i * 4 + 2] / 255 : 0); f(d.ext ? d.ext[i * 2] * .001 : 1); f(d.ext ? d.ext[i * 2 + 1] * .001 : 1); }
     }
-    meshes.push({ name: `${section}_${g.key.replace(/[|]/g, '_').replace(/\+/g, 'x').replace(/-/g, 'n')}`, part: g.part, row: g.row, translucent: g.glassy, origin: g.row ? off : origin.map((v, k) => v + off[k]), verts: count, vOffset: put(vb), indices: I.length, iOffset: put(Uint32Array.from(I)), sections });
+    meshes.push({ name: `${section}_${g.key.replace(/[|]/g, '_').replace(/\+/g, 'x').replace(/-/g, 'n')}`, part: g.part, row: g.row, translucent: g.glassy, glow: g.glow, origin: g.row ? off : origin.map((v, k) => v + off[k]), verts: count, vOffset: put(vb), indices: I.length, iOffset: put(Uint32Array.from(I)), sections });
   }
   const solids = []; for (const [k, c] of collision) { const a = Float32Array.from(c); solids.push({ name: `${section}_solid_${k.replace(/-/g, 'n')}`, verts: a.length / 3, offset: put(a) }); }
   fs.closeSync(fd); fs.writeFileSync(`${OUT}/${section}.json`, JSON.stringify({ section, offset: off, stride: VB, materials: [...materials.values()], meshes, solids, lights }));

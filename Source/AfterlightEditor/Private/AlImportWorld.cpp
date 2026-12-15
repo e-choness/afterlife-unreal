@@ -268,8 +268,32 @@ void UAlImportCommandlet::BuildWorldAssets()
 		Save(Iris);
 	}
 	{
+		FMaker K(TEXT("M_Sky"), World);
+		K.M->SetShadingModel(MSM_Unlit);
+		K.M->TwoSided = true;
+		K.M->bIsSky = true;
+		auto* N = K.Node(TEXT("Sky"), nullptr, CMOT_Float3);
+		auto Map = [&](const TCHAR* Name, const TCHAR* Path, bool bData)
+		{
+			auto* T = K.Add<UMaterialExpressionTextureObjectParameter>();
+			T->ParameterName = Name;
+			T->Texture = Picture(Path);
+			T->SamplerType = bData ? SAMPLERTYPE_LinearColor : SAMPLERTYPE_Color;
+			K.In(N, Name, T);
+		};
+		Map(TEXT("Stratus"), TEXT("/theatre/stratus.webp"), true);
+		Map(TEXT("Vault"), TEXT("/marees/cloud-vault.webp"), false);
+		Map(TEXT("Scud"), TEXT("/marees/low-scud.webp"), false);
+		Map(TEXT("Noise"), TEXT("/noise.webp"), true);
+		const TTuple<const TCHAR*, float> Values[] = { { TEXT("Storm"), 0.f }, { TEXT("Night"), 0.f }, { TEXT("Flash"), 0.f }, { TEXT("Disc"), 1.f } };
+		for (const auto& V : Values) K.In(N, V.Get<0>(), K.Scalar(V.Get<0>(), V.Get<1>()));
+		K.M->GetEditorOnlyData()->EmissiveColor.Connect(0, N);
+		K.Done();
+	}
+	{
 		FMaker K(TEXT("M_Pane"), World);
 		K.M->MaterialDomain = MD_LightFunction;
+		K.M->bForceCompatibleWithLightFunctionAtlas = true; // or its colours are lost
 		auto* N = K.Node(TEXT("Pane"), nullptr, CMOT_Float3);
 		auto* Map = K.Add<UMaterialExpressionTextureObjectParameter>();
 		Map->ParameterName = TEXT("Glass");
