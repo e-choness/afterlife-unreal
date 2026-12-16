@@ -7,7 +7,7 @@
 /**
  * Plays the game by a list of keys and takes pictures, then quits (tools/play.ps1):
  * -alplay=hold;W|wait;2|let;W|look;90;-10|tap;E|shot;name|say|go;iris|at;x;y;z   (metres of the web version)
- * Pictures go to Saved/Play; "say" logs where the visitor is and what is on offer.
+ * Pictures go to Saved/Play; hear|...|heard;name records the sound to Saved/BouncedWavFiles; "say" logs where the visitor is and what is on offer.
  */
 UCLASS()
 class UAlPlay : public UTickableWorldSubsystem

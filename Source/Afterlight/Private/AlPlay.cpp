@@ -2,6 +2,7 @@
 #include "AlMover.h"
 #include "AlVisitor.h"
 
+#include "AudioMixerBlueprintLibrary.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -66,6 +67,12 @@ void UAlPlay::Tick(float Seconds)
 	{
 		const FVector P = V->GetActorLocation() / 100, S = V->GetVelocity() / 100;
 		UE_LOG(LogTemp, Display, TEXT("AlPlay: at %.2f %.2f %.2f, speed %.2f (up %.2f), mode %d, swims %d, under %d, offered \"%s\""), P.X, P.Z, P.Y, S.Size2D(), S.Z, int32(V->GetCharacterMovement()->MovementMode), V->IsSwimming(), V->IsUnderwater(), *V->Offer().ToString());
+	}
+	else if (W[0] == TEXT("hear")) UAudioMixerBlueprintLibrary::StartRecordingOutput(this, 60);
+	else if (W[0] == TEXT("heard"))
+	{
+		UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, W[1], TEXT("")); // Saved/BouncedWavFiles
+		Left = 1;
 	}
 	else if (W[0] == TEXT("movers"))
 		for (TActorIterator<AAlMover> It(GetWorld()); It; ++It)
