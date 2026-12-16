@@ -19,6 +19,16 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
   const L = JSON.parse(fs.readFileSync(`${SRC}/${section}/batches.json`)), hall = section === 'hall', off = OFFSET[section];
   const materials = new Map(), groups = new Map(), collision = new Map(), lights = [], floorTris = [];
   let total = 0;
+  // Where lamps shine: their sockets, shades and housings stand around the light that replaces them and must not shade it.
+  const NEAR = .16, shining = new Set(), slot = (x, y, z) => `${Math.floor(x / NEAR)}_${Math.floor(y / NEAR)}_${Math.floor(z / NEAR)}`;
+  const shine = (x, y, z, reach = 1) => { for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) for (let k = -reach; k <= reach; k++) shining.add(slot(x + i * NEAR, y + j * NEAR, z + k * NEAR)); };
+  for (const b of L) {
+    if (b.missing || !b.attributes?.flags || !b.attributes.position || b.transparent) continue;
+    const buf = fs.readFileSync(`${SRC}/${section}/${String(b.i).padStart(3, '0')}.bin`), ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    const f = new Uint8Array(ab, b.attributes.flags.offset, b.attributes.flags.count * 4), p = new Float32Array(ab, b.attributes.position.offset, b.attributes.position.count * 3);
+    for (let i = 0; i < b.attributes.position.count; i++) if (f[i * 4 + 1] > 0 && !mover(section, f[i * 4])) shine(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+  }
+  if (section === 'theatre') { const F = JSON.parse(fs.readFileSync(`${SRC}/uniforms.json`)).theatre.fixture; for (let i = 0; i + 11 < F.length; i += 12) shine(F[i], F[i + 1], F[i + 2], 2); }
   for (const b of L) {
     if (b.missing || hall && ['linkEnvelope', 'blackwater'].includes(b.material.name)) continue;
     if (section === 'gallery') { if ([44, 49, 50].includes(b.i)) continue; /* empty: the page fills them while it runs */ b.map = b.uniforms.surface?.name || b.uniforms.art?.name || null; b.normalMap ||= b.uniforms.normalMap?.name || null; b.cut = b.uniforms.alphaCut || 0; }
@@ -51,9 +61,10 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
       const glassy = translucent(kind), m = hallMat || matOf(kind); m.tris++;
       const cell = row ? `m${row}` : `${Math.floor(cx / CELL)}_${Math.floor(cy / CELL)}_${Math.floor(cz / CELL)}`;
       // What glows goes apart: it must not shade the lamp that stands for it.
-      const glow = !row && !glassy && !!flg && flg[a * 4 + 1] > 0;
-      let key = `${row ? 'move' : 'cell'}|${glassy ? 'T' : glow ? 'G' : 'O'}|${cell}`;
-      let g = groups.get(key); while (g && g.tris.size >= SLOTS && !g.tris.has(m.id)) g = groups.get(key += '+'); if (!g) { g = { key, part, row, glassy, glow, tris: new Map(), lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] }; groups.set(key, g); }
+      const glow = !row && !glassy && shining.size > 0 && shining.has(slot((P[a * 3] + P[idx[t + 1] * 3] + P[idx[t + 2] * 3]) / 3, (P[a * 3 + 1] + P[idx[t + 1] * 3 + 1] + P[idx[t + 2] * 3 + 1]) / 3, (P[a * 3 + 2] + P[idx[t + 1] * 3 + 2] + P[idx[t + 2] * 3 + 2]) / 3));
+      const stream = kind === 19 && !row && !hall; // falling water, which a valve can stop
+      let key = `${row ? 'move' : 'cell'}|${stream ? 'S' : glassy ? 'T' : glow ? 'G' : 'O'}|${cell}`;
+      let g = groups.get(key); while (g && g.tris.size >= SLOTS && !g.tris.has(m.id)) g = groups.get(key += '+'); if (!g) { g = { key, part, row, glassy, glow, stream, tris: new Map(), lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] }; groups.set(key, g); }
       let list = g.tris.get(m.id); if (!list) g.tris.set(m.id, list = []); list.push(b.i, idx[t], idx[t + 1], idx[t + 2]);
       for (const i of [idx[t], idx[t + 1], idx[t + 2]]) for (let k = 0; k < 3; k++) { const v = P[i * 3 + k]; if (v < g.lo[k]) g.lo[k] = v; if (v > g.hi[k]) g.hi[k] = v; }
       // Collision: pieces you would bump into or stand on.
@@ -81,7 +92,7 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
       if (hall) { for (let k = 0; k < 3; k++) vb[o++] = Math.round(255 * Math.min(1, Math.sqrt(Math.max(0, half(d.col[i * 3 + k])) / 2))); vb[o++] = 255; f(d.UV[i * 2]); f(d.UV[i * 2 + 1]); f(d.lit[i * 3]); f(d.lit[i * 3 + 1]); f(d.lit[i * 3 + 2]); f(0); f(0); f(0); }
       else { for (let k = 0; k < 4; k++) vb[o++] = d.tint[i * 4 + k]; f(d.UV ? d.UV[i * 2] : 0); f(d.UV ? d.UV[i * 2 + 1] : 0); f(d.fin[i * 4 + 3] + .01 + .98 * d.fin[i * 4] / 255); f(d.fin[i * 4 + 1] / 255 + (g.row ? 2 : 0)); f(d.flg ? d.flg[i * 4 + 1] / 255 * 16 : 0); f(d.flg ? d.flg[i * 4 + 2] / 255 : 0); f(d.ext ? d.ext[i * 2] * .001 : 1); f(d.ext ? d.ext[i * 2 + 1] * .001 : 1); }
     }
-    meshes.push({ name: `${section}_${g.key.replace(/[|]/g, '_').replace(/\+/g, 'x').replace(/-/g, 'n')}`, part: g.part, row: g.row, translucent: g.glassy, glow: g.glow, origin: g.row ? off : origin.map((v, k) => v + off[k]), verts: count, vOffset: put(vb), indices: I.length, iOffset: put(Uint32Array.from(I)), sections });
+    meshes.push({ name: `${section}_${g.key.replace(/[|]/g, '_').replace(/\+/g, 'x').replace(/-/g, 'n')}`, part: g.part, row: g.row, translucent: g.glassy, glow: g.glow, stream: g.stream, origin: g.row ? off : origin.map((v, k) => v + off[k]), verts: count, vOffset: put(vb), indices: I.length, iOffset: put(Uint32Array.from(I)), sections });
   }
   const solids = []; for (const [k, c] of collision) { const a = Float32Array.from(c); solids.push({ name: `${section}_solid_${k.replace(/-/g, 'n')}`, verts: a.length / 3, offset: put(a) }); }
   fs.closeSync(fd); fs.writeFileSync(`${OUT}/${section}.json`, JSON.stringify({ section, offset: off, stride: VB, materials: [...materials.values()], meshes, solids, lights }));

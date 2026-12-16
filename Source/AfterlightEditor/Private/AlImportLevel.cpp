@@ -5,6 +5,8 @@
 #include "AlMover.h"
 #include "AlPool.h"
 #include "AlSky.h"
+#include "AlUse.h"
+#include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -114,6 +116,7 @@ void UAlImportCommandlet::BuildLevel()
 	Sky->World = Load<UMaterialParameterCollection>(FString(Home) + TEXT("/World/MPC_World"));
 	Sky->Dome->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/EngineSky/SM_SkySphere.SM_SkySphere")));
 	Sky->Dome->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Afterlight/Materials/M_Sky.M_Sky")));
+	Sky->Rain->SetStaticMesh(Load<UStaticMesh>(FString(Home) + TEXT("/World/SM_Rain")));
 	Sky->Pane = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Afterlight/Materials/M_Pane.M_Pane"));
 	Sky->RerunConstructionScripts();
 
@@ -232,6 +235,7 @@ void UAlImportCommandlet::BuildLevel()
 				C->bAffectIndirectLightingWhileHidden = true;
 			}
 			A->Tags.Add(FName(Name / Part));
+			if (D->HasTypedField<EJson::Boolean>(TEXT("stream")) && D->GetBoolField(TEXT("stream"))) A->Tags.Add(FName(TEXT("stream:") + Part));
 			++Pieces;
 		}
 		for (const TSharedPtr<FJsonValue>& V : Json->GetArrayField(TEXT("solids")))
@@ -273,7 +277,10 @@ void UAlImportCommandlet::BuildLevel()
 		for (const FGlow& G : Glows)
 		{
 			const FVector At = G.At / G.Weight;
-			if (B.Lamp(Place(At.X, At.Y, At.Z), G.Light, FMath::Clamp(G.Size * 25, 1., 30.), 0, FVector::ForwardVector, 0, Name, FString::Printf(TEXT("Lamp %s"), *G.Part))) ++Lamps;
+			ULocalLightComponent* L = B.Lamp(Place(At.X, At.Y, At.Z), G.Light, FMath::Clamp(G.Size * 25, 1., 30.), 0, FVector::ForwardVector, 0, Name / G.Part, FString::Printf(TEXT("Lamp %s"), *G.Part));
+			if (!L) continue;
+			++Lamps;
+			if (G.Part == TEXT("hall5") && At.X > 17.2 && At.X < 19.4 && At.Y > 1.7) L->GetOwner()->Tags.Add(TEXT("neon")); // the sign's own light
 		}
 		UE_LOG(LogAlImport, Display, TEXT("%s placed"), Section);
 	}
@@ -330,6 +337,31 @@ void UAlImportCommandlet::BuildLevel()
 	};
 	Sheet(Place(0, -.3, -144.1), FVector::DownVector, 1900, 1550, FLinearColor(48, 92, 90), TEXT("Tank surface"));
 	Sheet(Place(0, -2.4, -133.9), FVector::YAxisVector, 1560, 430, FLinearColor(1.5f, 9.f, 10.f), TEXT("Tank window"));
+
+	// What a hand can work, each where the web build drew the thing itself.
+	struct FUse { EAlUse Kind; double X, Y, Z; const TCHAR* Circuit; bool bOn; double Size; const TCHAR* Tag; };
+	const FUse Uses[] = {
+		{ EAlUse::LightSwitch, -.92, 1.2, -49.17, TEXT("second/changing"), true, 24, nullptr },
+		{ EAlUse::Shower, -4.24, 1.15, -52.12, TEXT("stream:showers"), true, 34, nullptr },
+		{ EAlUse::LightSwitch, 3.11, -1.02, -107.36, nullptr, true, 26, nullptr },
+		{ EAlUse::Projector, 4.36, -1.72, -111., nullptr, true, 34, nullptr },
+		{ EAlUse::Bell, 5.66, -1.95, -115.74, nullptr, true, 24, nullptr },
+		{ EAlUse::LightSwitch, .396, -4.2, -154.93, TEXT("theatre"), true, 22, nullptr },
+		{ EAlUse::Phone, 43.13, 5.11, -200.3, nullptr, false, 17, nullptr },
+		{ EAlUse::Radio, 41.51, 5.4, -202.13, nullptr, false, 28, nullptr },
+		{ EAlUse::LightSwitch, 42.95, 5.4, -199.07, TEXT("marees/tower"), true, 20, nullptr },
+		{ EAlUse::Arcade, 15., .96, -271.45, nullptr, false, 45, TEXT("pinball") },
+		{ EAlUse::Arcade, 15.92, 1.5, -271.85, nullptr, false, 38, nullptr },
+		{ EAlUse::Neon, 18.3, 1.5, -253.05, TEXT("neon"), true, 34, nullptr } };
+	for (const FUse& U : Uses)
+	{
+		AAlUse* A = B.Spawn<AAlUse>(FTransform(Place(U.X, U.Y, U.Z)), StaticEnum<EAlUse>()->GetNameStringByValue(int64(U.Kind)), TEXT("World/Usable"));
+		A->Kind = U.Kind;
+		A->Circuit = U.Circuit ? FName(U.Circuit) : NAME_None;
+		A->bOn = U.bOn;
+		A->Touch->SetBoxExtent(FVector(U.Size));
+		if (U.Tag) A->Tags.Add(U.Tag);
+	}
 
 	// Where each chapter starts.
 	const TSharedPtr<FJsonObject> Poses = LoadJson(Source / TEXT("capture/reference/poses.json"));

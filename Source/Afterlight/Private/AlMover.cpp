@@ -42,8 +42,20 @@ void AAlMover::BeginPlay()
 		Body->SetAngularDamping(.35f);
 		Body->SetUseCCD(true);
 		Body->SetNotifyRigidBodyCollision(true);
+		Body->OnComponentHit.AddDynamic(this, &AAlMover::Hit);
 	}
 	else Body->SetCollisionProfileName(Kind == EAlMover::Door ? TEXT("BlockAllDynamic") : TEXT("NoCollision"));
+}
+
+AAlMover::FOnKnock AAlMover::OnKnock;
+
+void AAlMover::Hit(UPrimitiveComponent*, AActor*, UPrimitiveComponent*, FVector Impulse, const FHitResult& At)
+{
+	const float Strength = float(Impulse.Size() / FMath::Max(.1f, Body->GetMass())) / 500;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Strength < .08f || Now - LastKnock < .12) return;
+	LastKnock = Now;
+	OnKnock.Broadcast(this, At.ImpactPoint, FMath::Min(1.f, Strength));
 }
 
 void AAlMover::Hold(bool bNow)
@@ -125,6 +137,11 @@ void AAlMover::Tick(float Seconds)
 				const double Across = Local.X * Swing;
 				if (Across > -25 && Across < 165 && FMath::Abs(Local.Y) < 105) Push = float((105 - FMath::Abs(Local.Y)) / 105) * (Local.Y > 0 ? -1.f : 1.f);
 			}
+		if (Push != 0 && FMath::Abs(Angle) < .12f && Time - LastKnock > 3)
+		{
+			LastKnock = Time;
+			OnKnock.Broadcast(this, GetActorLocation() + FVector(0, 0, 120), .6f);
+		}
 		const float Target = FMath::Clamp(Push * 2.4f, -1.f, 1.f) * 1.45f;
 		Speed += ((Push != 0 ? 60.f : 9.f) * (Target - Angle) - (Push != 0 ? 14.f : 1.9f) * Speed) * FMath::Min(Seconds, .03f);
 		Angle += Speed * FMath::Min(Seconds, .03f);

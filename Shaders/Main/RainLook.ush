@@ -1,0 +1,6 @@
+// A falling drop smeared by the shutter: it gathers the sky behind it, and flares against the low sun.
+float2 q = Corner.xy * 2. - 1.; float shape = (1. - q.x * q.x) * smoothstep(1., .3, abs(q.y));
+float far = length(Parameters.WorldPosition_CamRelative.xyz);
+float3 ray = -Parameters.CameraVector; float toward = max(0., dot(ray, normalize(float3(.464, -1., .144))));
+Cover = shape * .34 * smoothstep(35., 130., far) * smoothstep(950., 600., far) / (1. + .0016 * far);
+return float3(.17, .205, .27) + float3(1., .52, .27) * (.55 * pow(toward, 9.) + .9 * pow(toward, 60.)) + float3(.6, .7, .9) * Flash * 2.;

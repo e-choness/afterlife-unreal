@@ -1,0 +1,10 @@
+// Throws the drops of one splash: a crown that leaves the water where something broke it, and falls back.
+float age = View.GameTime - Start; float3 seed = float3(Seed.xy, Extra.x);
+float turn = seed.x * 6.2832, lean = lerp(.22, 1.05, seed.y * seed.y), speed = (90. + 330. * seed.z * seed.z) * Strength;
+float3 v = float3(cos(turn) * sin(lean), sin(turn) * sin(lean), cos(lean)) * speed * float3(1., 1., 1.15);
+float3 from = Origin + float3(cos(turn), sin(turn), 0.) * (6. + 26. * Strength * frac(seed.y * 91.7));
+float3 p = from + v * age - float3(0., 0., 490.) * age * age, now = v - float3(0., 0., 980.) * age;
+float alive = step(0., age) * step(Origin.z - 6., p.z) * step(age, 2.2) * step(seed.z * .7 + frac(seed.x * 13.7) * .3, .25 + Strength);
+float3 along = normalize(now + 1e-3), side = normalize(cross(along, normalize(Eye - p)) + 1e-4);
+float wide = (.22 + .75 * pow(frac(seed.x * 77.3), 3.)) * (.7 + .5 * Strength) * alive, tall = wide + length(now) * .011 * alive;
+return p + side * (Corner.x - .5) * 2. * wide + along * (Corner.y - .5) * 2. * tall - At;

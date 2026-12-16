@@ -63,8 +63,11 @@ const AAlPool* AAlPool::Find(const UWorld* World, const FVector& P, double Margi
 	return nullptr;
 }
 
+AAlPool::FOnDisturb AAlPool::OnDisturb;
+
 void AAlPool::Disturb(const FVector& P, float Strength)
 {
+	OnDisturb.Broadcast(FVector(P.X, P.Y, HeightAt(P)), Strength);
 	if (!Look) return;
 	const float T = GetWorld()->GetTimeSeconds();
 	if (Strength < .5f && T - LastRing < .12f) return;

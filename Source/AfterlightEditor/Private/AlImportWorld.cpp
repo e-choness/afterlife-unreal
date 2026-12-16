@@ -6,6 +6,7 @@
 #include "Engine/Texture2D.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionCollectionParameter.h"
+#include "Materials/MaterialExpressionCameraPositionWS.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionEyeAdaptation.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
@@ -152,6 +153,56 @@ void Grid(const FString& Name, int32 Nx, int32 Ny)
 	Mesh->CreateBodySetup();
 	Save(Mesh);
 }
+
+/** Nine thousand streaks: the corners of each in the first coordinates, where it falls in the others. */
+/** Small quads with a seed each, for a material to throw about. */
+void Drops(const TCHAR* Name, int32 Count, FVector3f Box)
+{
+	UStaticMesh* Mesh = Make<UStaticMesh>(FString(Home) + TEXT("/World/SM_") + Name);
+	Mesh->PreEditChange(nullptr);
+	FMeshDescription D;
+	FStaticMeshAttributes A(D);
+	A.Register();
+	A.GetVertexInstanceUVs().SetNumChannels(3);
+	const FPolygonGroupID Group = D.CreatePolygonGroup();
+	A.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Rain");
+	FRandomStream Random(1935);
+	for (int32 I = 0; I < Count; ++I)
+	{
+		const FVector3f Seed(Random.FRand(), Random.FRand(), Random.FRand());
+		FVertexInstanceID In[4];
+		for (int32 K = 0; K < 4; ++K)
+		{
+			const FVector2f Corner(K & 1, K >> 1);
+			const FVertexID V = D.CreateVertex();
+			A.GetVertexPositions()[V] = FVector3f((Seed.X - .5f) * Box.X + Corner.X * 2, (Seed.Y - .5f) * Box.Y, (Seed.Z - .5f) * Box.Z + Corner.Y * 30);
+			In[K] = D.CreateVertexInstance(V);
+			A.GetVertexInstanceNormals()[In[K]] = FVector3f(0, -1, 0);
+			A.GetVertexInstanceTangents()[In[K]] = FVector3f::ForwardVector;
+			A.GetVertexInstanceBinormalSigns()[In[K]] = 1;
+			A.GetVertexInstanceUVs().Set(In[K], 0, Corner);
+			A.GetVertexInstanceUVs().Set(In[K], 1, FVector2f(Seed.X, Seed.Y));
+			A.GetVertexInstanceUVs().Set(In[K], 2, FVector2f(Seed.Z, 0));
+		}
+		const FVertexInstanceID T0[3] = { In[0], In[1], In[2] }, T1[3] = { In[1], In[3], In[2] };
+		D.CreateTriangle(Group, T0);
+		D.CreateTriangle(Group, T1);
+	}
+	Mesh->GetStaticMaterials().Reset();
+	Mesh->GetStaticMaterials().Add(FStaticMaterial(Load<UMaterial>(FString(Home) + TEXT("/Materials/M_") + Name), TEXT("Rain"), TEXT("Rain")));
+	Mesh->SetNumSourceModels(1);
+	FMeshBuildSettings& B = Mesh->GetSourceModel(0).BuildSettings;
+	B.bRecomputeNormals = B.bRecomputeTangents = B.bGenerateLightmapUVs = false;
+	B.bUseFullPrecisionUVs = true;
+	*Mesh->CreateMeshDescription(0) = MoveTemp(D);
+	Mesh->CommitMeshDescription(0);
+	Mesh->bGenerateMeshDistanceField = false;
+	Mesh->SetPositiveBoundsExtension(FVector(Box) / 2);
+	Mesh->SetNegativeBoundsExtension(FVector(Box) / 2);
+	Mesh->Build(true);
+	Mesh->CreateBodySetup();
+	Save(Mesh);
+}
 }
 
 void UAlImportCommandlet::BuildWorldAssets()
@@ -288,6 +339,100 @@ void UAlImportCommandlet::BuildWorldAssets()
 		const TTuple<const TCHAR*, float> Values[] = { { TEXT("Storm"), 0.f }, { TEXT("Night"), 0.f }, { TEXT("Flash"), 0.f }, { TEXT("Disc"), 1.f } };
 		for (const auto& V : Values) K.In(N, V.Get<0>(), K.Scalar(V.Get<0>(), V.Get<1>()));
 		K.M->GetEditorOnlyData()->EmissiveColor.Connect(0, N);
+		K.Done();
+	}
+	{
+		FMaker K(TEXT("M_Rain"), World);
+		K.M->SetShadingModel(MSM_Unlit);
+		K.M->BlendMode = BLEND_Translucent;
+		K.M->TwoSided = true;
+		K.M->bUseEmissiveForDynamicAreaLighting = false;
+		auto Uv = [&](int32 Channel)
+		{
+			auto* T = K.Add<UMaterialExpressionTextureCoordinate>();
+			T->CoordinateIndex = Channel;
+			return T;
+		};
+		auto* Where = K.Add<UMaterialExpressionWorldPosition>();
+		Where->WorldPositionShaderOffset = WPT_ExcludeAllShaderOffsets;
+		auto* Roofs = K.Add<UMaterialExpressionTextureObjectParameter>();
+		Roofs->ParameterName = TEXT("Roofs");
+		Roofs->Texture = Noise;
+		Roofs->SamplerType = SAMPLERTYPE_LinearColor;
+		auto* L = K.Node(TEXT("RainFall"), nullptr, CMOT_Float3);
+		K.In(L, TEXT("Corner"), Uv(0));
+		K.In(L, TEXT("Seed"), Uv(1));
+		K.In(L, TEXT("Extra"), Uv(2));
+		K.In(L, TEXT("At"), Where);
+		K.In(L, TEXT("Eye"), K.Add<UMaterialExpressionCameraPositionWS>());
+		K.In(L, TEXT("Roofs"), Roofs);
+		K.In(L, TEXT("Roof"), K.Vector(TEXT("Roof"), FLinearColor(0, 0, 8000, 3000)), 5);
+		K.In(L, TEXT("Amount"), K.Scalar(TEXT("Amount"), 1));
+		auto* N = K.Node(TEXT("RainLook"), nullptr, CMOT_Float3);
+		K.In(N, TEXT("Corner"), Uv(0));
+		K.In(N, TEXT("Flash"), K.Scalar(TEXT("Flash"), 0));
+		Out(N, TEXT("Cover"), CMOT_Float1);
+		N->RebuildOutputs();
+		K.M->GetEditorOnlyData()->EmissiveColor.Connect(0, N);
+		K.M->GetEditorOnlyData()->Opacity.Connect(1, N);
+		K.M->GetEditorOnlyData()->WorldPositionOffset.Connect(0, L);
+		K.Done();
+	}
+	Drops(TEXT("Rain"), 9000, FVector3f(1900, 1900, 1300));
+	{
+		FMaker K(TEXT("M_Spray"), World);
+		K.M->SetShadingModel(MSM_DefaultLit);
+		K.M->BlendMode = BLEND_Translucent;
+		K.M->TranslucencyLightingMode = TLM_VolumetricNonDirectional;
+		K.M->TwoSided = true;
+		auto Uv = [&](int32 Channel)
+		{
+			auto* T = K.Add<UMaterialExpressionTextureCoordinate>();
+			T->CoordinateIndex = Channel;
+			return T;
+		};
+		auto* Where = K.Add<UMaterialExpressionWorldPosition>();
+		Where->WorldPositionShaderOffset = WPT_ExcludeAllShaderOffsets;
+		auto* L = K.Node(TEXT("SprayFly"), nullptr, CMOT_Float3);
+		K.In(L, TEXT("Corner"), Uv(0));
+		K.In(L, TEXT("Seed"), Uv(1));
+		K.In(L, TEXT("Extra"), Uv(2));
+		K.In(L, TEXT("At"), Where);
+		K.In(L, TEXT("Eye"), K.Add<UMaterialExpressionCameraPositionWS>());
+		K.In(L, TEXT("Origin"), K.Vector(TEXT("Origin"), FLinearColor(0, 0, 0)));
+		K.In(L, TEXT("Start"), K.Scalar(TEXT("Start"), -100));
+		K.In(L, TEXT("Strength"), K.Scalar(TEXT("Strength"), 1));
+		auto* N = K.Node(TEXT("SprayLook"), nullptr, CMOT_Float3);
+		K.In(N, TEXT("Corner"), Uv(0));
+		Out(N, TEXT("Cover"), CMOT_Float1);
+		Out(N, TEXT("Rough"), CMOT_Float1);
+		N->RebuildOutputs();
+		K.M->GetEditorOnlyData()->BaseColor.Connect(0, N);
+		K.M->GetEditorOnlyData()->Opacity.Connect(1, N);
+		K.M->GetEditorOnlyData()->Roughness.Connect(2, N);
+		K.M->GetEditorOnlyData()->WorldPositionOffset.Connect(0, L);
+		K.Done();
+	}
+	Drops(TEXT("Spray"), 420, FVector3f(500, 500, 500));
+	{
+		FMaker K(TEXT("M_Print"), World);
+		K.M->MaterialDomain = MD_DeferredDecal;
+		K.M->BlendMode = BLEND_Translucent;
+		auto* N = K.Node(TEXT("Print"), nullptr, CMOT_Float3);
+		auto* Map = K.Add<UMaterialExpressionTextureObjectParameter>();
+		Map->ParameterName = TEXT("Noise");
+		Map->Texture = Noise;
+		Map->SamplerType = SAMPLERTYPE_LinearColor;
+		K.In(N, TEXT("Noise"), Map);
+		K.In(N, TEXT("Uv"), K.Add<UMaterialExpressionTextureCoordinate>());
+		K.In(N, TEXT("Foot"), K.Scalar(TEXT("Foot"), 1));
+		K.In(N, TEXT("Wet"), K.Scalar(TEXT("Wet"), 1));
+		Out(N, TEXT("Cover"), CMOT_Float1);
+		Out(N, TEXT("Rough"), CMOT_Float1);
+		N->RebuildOutputs();
+		K.M->GetEditorOnlyData()->BaseColor.Connect(0, N);
+		K.M->GetEditorOnlyData()->Opacity.Connect(1, N);
+		K.M->GetEditorOnlyData()->Roughness.Connect(2, N);
 		K.Done();
 	}
 	{

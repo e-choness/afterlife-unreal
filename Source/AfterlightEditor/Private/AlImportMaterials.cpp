@@ -9,6 +9,8 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionCollectionParameter.h"
 #include "Materials/MaterialExpressionCustom.h"
+#include "Materials/MaterialExpressionMultiply.h"
+#include "Materials/MaterialExpressionOneMinus.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTextureObjectParameter.h"
@@ -106,13 +108,29 @@ UMaterial* UAlImportCommandlet::BuildMaster(const FString& Name, const FString& 
 		E->DefaultValue = Default;
 		Input(P, E);
 	};
+	// How far a fixture is switched off, kept with each piece: 0 leaves it burning.
+	UMaterialExpressionOneMinus* Lit = nullptr;
 	auto Shared = [&](const TCHAR* InputName, const TCHAR* P)
 	{
 		auto* E = G.Add<UMaterialExpressionCollectionParameter>();
 		E->Collection = World;
 		E->ParameterName = P;
 		E->ParameterId = World->GetParameterId(P);
-		Input(InputName, E);
+		if (!FString(InputName).StartsWith(TEXT("Power"))) return Input(InputName, E);
+		if (!Lit)
+		{
+			auto* Off = G.Add<UMaterialExpressionScalarParameter>();
+			Off->ParameterName = TEXT("SwitchedOff");
+			Off->DefaultValue = 0;
+			Off->bUseCustomPrimitiveData = true;
+			Off->PrimitiveDataIndex = 0;
+			Lit = G.Add<UMaterialExpressionOneMinus>();
+			Lit->Input.Connect(0, Off);
+		}
+		auto* Times = G.Add<UMaterialExpressionMultiply>();
+		Times->A.Connect(0, E);
+		Times->B.Connect(0, Lit);
+		Input(InputName, Times);
 	};
 	UTexture* White = LoadObject<UTexture>(nullptr, TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture"));
 	auto Texture = [&](const TCHAR* P, UTexture* Default, EMaterialSamplerType Type)

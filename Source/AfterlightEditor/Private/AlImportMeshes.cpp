@@ -1,7 +1,12 @@
 #include "AlImportCommandlet.h"
 #include "AlImportShared.h"
+#include "DistanceFieldAtlas.h"
+#include "MeshCardBuild.h"
 
 #include "AssetCompilingManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/PlatformFileManager.h"
@@ -25,6 +30,7 @@ void Fill(UStaticMesh* Mesh, FMeshDescription&& Description, bool bNanite)
 	FMeshBuildSettings& Build = Mesh->GetSourceModel(0).BuildSettings;
 	Build.bRecomputeNormals = Build.bRecomputeTangents = Build.bGenerateLightmapUVs = false;
 	Build.bRemoveDegenerates = true;
+	Build.MaxLumenMeshCards = 24; // a cell of a hall is seen from within, from every side
 	Build.bUseFullPrecisionUVs = true;
 	*Mesh->CreateMeshDescription(0) = MoveTemp(Description);
 	UStaticMesh::FCommitMeshDescriptionParams Params;
@@ -52,6 +58,9 @@ void UAlImportCommandlet::ImportMeshes(const FString& Section, bool bOnlySolids)
 		Build.bInSilent = true;
 		UStaticMesh::BatchBuild(Batch, Build);
 		FAssetCompilingManager::Get().FinishAllCompilation();
+		// Lumen's view of each mesh is built behind its back; without it nothing bounces light.
+		GDistanceFieldAsyncQueue->BlockUntilAllBuildsComplete();
+		GCardRepresentationAsyncQueue->BlockUntilAllBuildsComplete();
 		for (UStaticMesh* Mesh : Batch) Save(Mesh);
 		Done += Batch.Num();
 		Batch.Reset();
@@ -59,9 +68,27 @@ void UAlImportCommandlet::ImportMeshes(const FString& Section, bool bOnlySolids)
 		UE_LOG(LogAlImport, Display, TEXT("%s: %d meshes"), *Section, Done);
 	};
 
+	// Things that move were exported where they rest; this brings each back to its own pivot (column-major, web axes).
+	TMap<int32, FMatrix44f> Pivots;
+	const FString Web = Source / TEXT("capture/export") / Section / TEXT("section.json");
+	if (FPaths::FileExists(Web))
+	{
+		const TSharedPtr<FJsonObject> Data = LoadJson(Web);
+		const TArray<TSharedPtr<FJsonValue>>* List;
+		if (Data->TryGetArrayField(TEXT("moving"), List))
+			for (const TSharedPtr<FJsonValue>& V : *List)
+			{
+				const TArray<TSharedPtr<FJsonValue>>& M = V->AsObject()->GetArrayField(TEXT("inverse"));
+				FMatrix44f Back;
+				for (int32 K = 0; K < 16; ++K) Back.M[K / 4][K % 4] = float(M[K]->AsNumber());
+				Pivots.Add(V->AsObject()->GetObjectField(TEXT("group"))->GetObjectField(TEXT("userData"))->GetIntegerField(TEXT("motionId")), Back);
+			}
+	}
+
+	const bool bOnlyMoving = FParse::Param(FCommandLine::Get(), TEXT("moving"));
 	for (const TSharedPtr<FJsonValue>& Value : Json->GetArrayField(TEXT("meshes")))
 	{
-		if (bOnlySolids) break;
+		if (bOnlySolids || (bOnlyMoving && Value->AsObject()->GetIntegerField(TEXT("row")) == 0 && !Value->AsObject()->GetBoolField(TEXT("translucent")))) continue;
 		const TSharedPtr<FJsonObject> D = Value->AsObject();
 		const int32 NumVerts = D->GetIntegerField(TEXT("verts")), NumIndices = D->GetIntegerField(TEXT("indices"));
 		TArray<FWebVertex> V;
@@ -72,6 +99,14 @@ void UAlImportCommandlet::ImportMeshes(const FString& Section, bool bOnlySolids)
 		File->Read(reinterpret_cast<uint8*>(V.GetData()), V.NumBytes());
 		File->Seek(int64(D->GetNumberField(TEXT("iOffset"))));
 		File->Read(reinterpret_cast<uint8*>(I.GetData()), I.NumBytes());
+
+		if (const FMatrix44f* Back = Pivots.Find(D->GetIntegerField(TEXT("row"))))
+			for (FWebVertex& W : V)
+			{
+				const FVector4f P = Back->TransformPosition(FVector3f(W.Position.X, W.Position.Z, W.Position.Y) / 100), N = Back->TransformVector(FVector3f(W.Normal.X, W.Normal.Z, W.Normal.Y));
+				W.Position = FVector3f(P.X, P.Z, P.Y) * 100;
+				W.Normal = FVector3f(N.X, N.Z, N.Y);
+			}
 
 		FMeshDescription Description;
 		FStaticMeshAttributes Attributes(Description);
@@ -112,6 +147,10 @@ void UAlImportCommandlet::ImportMeshes(const FString& Section, bool bOnlySolids)
 			Attributes.GetPolygonGroupMaterialSlotNames()[Group] = Slot;
 			UMaterialInterface* Material = Load<UMaterialInstanceConstant>(FString::Printf(TEXT("%s/Materials/%s/MI_%s_%03d"), Home, *Section, *Section, Id));
 			Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, Slot, Slot));
+			// Lumen's cards take in only the triangles of listed sections.
+			const int32 Index = Mesh->GetStaticMaterials().Num() - 1;
+			Mesh->GetSectionInfoMap().Set(0, Index, FMeshSectionInfo(Index));
+			Mesh->GetOriginalSectionInfoMap().Set(0, Index, FMeshSectionInfo(Index));
 			for (int32 T = Start; T < Start + Num; T += 3)
 			{
 				if (I[T] == I[T + 1] || I[T + 1] == I[T + 2] || I[T] == I[T + 2]) continue;
@@ -141,6 +180,7 @@ void UAlImportCommandlet::ImportMeshes(const FString& Section, bool bOnlySolids)
 	// What you walk on and bump into, invisible, one piece per 12 m.
 	for (const TSharedPtr<FJsonValue>& Value : Json->GetArrayField(TEXT("solids")))
 	{
+		if (bOnlyMoving) break;
 		const TSharedPtr<FJsonObject> D = Value->AsObject();
 		const int32 Num = D->GetIntegerField(TEXT("verts"));
 		TArray<FVector3f> P;

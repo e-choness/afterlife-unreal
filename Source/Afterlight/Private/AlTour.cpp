@@ -2,6 +2,7 @@
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -65,6 +66,14 @@ void UAlTour::Tick(float Seconds)
 		UE_LOG(LogTemp, Display, TEXT("AlTour: %s"), *File);
 		bShot = true;
 		Left = .6f;
+		// Console commands for a look behind the picture: -alexec=ShowFlag.Lighting:0|r.Fog:0
+		FString Commands;
+		if (FParse::Value(FCommandLine::Get(), TEXT("alexec="), Commands, false))
+		{
+			TArray<FString> Lines;
+			Commands.Replace(TEXT(":"), TEXT(" ")).ParseIntoArray(Lines, TEXT("|"));
+			for (const FString& Line : Lines) GEngine->Exec(GetWorld(), *Line);
+		}
 	}
 	else Next();
 }

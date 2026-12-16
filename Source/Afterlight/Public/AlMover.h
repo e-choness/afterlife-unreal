@@ -44,9 +44,15 @@ public:
 	void Hold(bool bHeld);
 	/** A hand on it: pushes a float, opens the curtain. */
 	void Touch(const FVector& Direction, float Strength);
+	bool IsOpen() const { return bOpen; }
+	/** Told when one knocks against something, or a door is pushed open: the sounds listen. */
+	DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnKnock, AAlMover*, const FVector& /*Where*/, float /*Strength, 0 to 1*/);
+	static FOnKnock OnKnock;
 
 private:
 	void Float(float Seconds);
+	UFUNCTION() void Hit(UPrimitiveComponent* Mine, AActor* Other, UPrimitiveComponent* Theirs, FVector Impulse, const FHitResult& At);
+	double LastKnock = -1;
 	FTransform Rest;
 	FVector Half = FVector(20), Middle = FVector::ZeroVector;
 	float Angle = 0, Speed = 0, Seed = 0, Wetness = 0;

@@ -30,6 +30,7 @@ private:
 	void ImportMeshes(const FString& Section, bool bOnlySolids = false);
 	void BuildWorldAssets();
 	void BuildLevel();
+	void ImportSounds();
 
 	UMaterial* BuildMaster(const FString& Name, const FString& Body, const FString& Include, bool bTranslucent);
 	TSharedPtr<FJsonObject> LoadJson(const FString& Path) const;

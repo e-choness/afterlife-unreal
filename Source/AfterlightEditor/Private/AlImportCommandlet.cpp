@@ -13,6 +13,8 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "ShaderCompiler.h"
+#include "Factories/SoundFactory.h"
+#include "Sound/SoundWave.h"
 #include "UObject/UObjectGlobals.h"
 
 DEFINE_LOG_CATEGORY(LogAlImport);
@@ -48,12 +50,42 @@ int32 UAlImportCommandlet::Main(const FString& Params)
 	if (Steps.Contains(TEXT("solids")))
 		for (const TCHAR* S : Sections) if (Wanted(S)) ImportMeshes(S, true);
 	if (Steps.Contains(TEXT("world"))) BuildWorldAssets();
+	if (Steps.Contains(TEXT("sounds"))) ImportSounds();
 	if (Steps.Contains(TEXT("level"))) BuildLevel();
 
 	FAssetCompilingManager::Get().FinishAllCompilation();
 	if (GShaderCompilingManager) GShaderCompilingManager->FinishAllCompilation();
 	UE_LOG(LogAlImport, Display, TEXT("Done in %.0f s"), FPlatformTime::Seconds() - Start);
 	return 0;
+}
+
+/** Everything tools/sounds.js made; what carries on is marked to loop. */
+void UAlImportCommandlet::ImportSounds()
+{
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *(Source / TEXT("sounds/*.wav")), true, false);
+	for (const FString& File : Files)
+	{
+		TArray<uint8> Data;
+		if (!FFileHelper::LoadFileToArray(Data, *(Source / TEXT("sounds") / File))) continue;
+		const FString Name = FPaths::GetBaseFilename(File);
+		UPackage* Package = CreatePackage(*FString::Printf(TEXT("%s/Sounds/%s"), Home, *Name));
+		Package->FullyLoad();
+		USoundFactory* Factory = NewObject<USoundFactory>();
+		Factory->bAutoCreateCue = false;
+		Factory->SuppressImportDialogs();
+		const uint8* Start = Data.GetData();
+		USoundWave* Wave = Cast<USoundWave>(Factory->FactoryCreateBinary(USoundWave::StaticClass(), Package, *Name, RF_Public | RF_Standalone, nullptr, TEXT("wav"), Start, Start + Data.Num(), GWarn));
+		if (!Wave)
+		{
+			UE_LOG(LogAlImport, Error, TEXT("Sound %s failed"), *Name);
+			continue;
+		}
+		Wave->bLooping = Name.StartsWith(TEXT("bed_")) || Name == TEXT("one_radio");
+		Wave->VirtualizationMode = Wave->bLooping ? EVirtualizationMode::PlayWhenSilent : EVirtualizationMode::Disabled;
+		Save(Wave);
+	}
+	UE_LOG(LogAlImport, Display, TEXT("%d sounds"), Files.Num());
 }
 
 TSharedPtr<FJsonObject> UAlImportCommandlet::LoadJson(const FString& Path) const

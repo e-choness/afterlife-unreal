@@ -18,7 +18,7 @@ if (Breaker.z > .001)
 	float trail = (q.y - Breaker.x) * Breaker.y < 0. ? Breaker.w * exp(-behind * 3.) * smoothstep(.12, .42, ragged + .2) : 0.;
 	Foam = saturate(lip * .9 + trail * .6);
 	// The low sun shines through the thin top of the wave.
-	Glow = float3(.03, .35, .31) * smoothstep(.25, .85, h) * (1. - Foam) * Through;
+	Glow = float3(.018, .12, .115) * smoothstep(.35, .95, h + .25 * ragged) * (1. - Foam) * Through;
 }
 // Scum and dust along the walls of the standing pools.
 Foam = max(Foam, Scum * smoothstep(.16, .34, a.b + .5 * b.r));

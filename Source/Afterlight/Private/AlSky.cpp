@@ -4,7 +4,9 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Curves/CurveFloat.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -72,6 +74,20 @@ AAlSky::AAlSky()
 	Dome->SetVisibleInRayTracing(false);
 	Dome->bAffectDistanceFieldLighting = false;
 
+	Rain = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Rain"));
+	Rain->SetupAttachment(RootComponent);
+	Rain->SetMobility(EComponentMobility::Movable);
+	Rain->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Rain->SetCastShadow(false);
+	Rain->SetVisibleInRayTracing(false);
+	Rain->SetVisibility(false);
+	Above = CreateDefaultSubobject<USceneCaptureComponent2D>(TEXT("Above"));
+	Above->SetupAttachment(RootComponent);
+	Above->ProjectionType = ECameraProjectionMode::Orthographic;
+	Above->CaptureSource = SCS_SceneDepth;
+	Above->bCaptureEveryFrame = false;
+	Above->bCaptureOnMovement = false;
+
 	Grade = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Grade"));
 	Grade->SetupAttachment(RootComponent);
 	Grade->bUnbound = true;
@@ -87,7 +103,7 @@ AAlSky::AAlSky()
 	Storm.ToSun = FVector(.4174, -.8995, .1295);
 	Storm.Sun = FLinearColor(2.82f, 1.483f, .762f);
 	Storm.Flare = .5f;
-	Storm.FogDensity = .03f;
+	Storm.FogDensity = .012f;
 	Storm.Air = .6f;
 	Storm.Storm = 1;
 	Storm.Rain = 1;
@@ -96,8 +112,8 @@ AAlSky::AAlSky()
 	Night.ToSun = FVector(.3131, -.9318, .1836);
 	Night.Sun = FLinearColor(.30f, .455f, .655f);
 	Night.Flare = .06f;
-	Night.FogDensity = .03f;
-	Night.Air = 2;
+	Night.FogDensity = .012f;
+	Night.Air = 1;
 	Night.Night = 1;
 	Night.MaxGain = 2.38f;
 }
@@ -143,9 +159,44 @@ void AAlSky::OnConstruction(const FTransform& Transform)
 	Apply(Evening);
 }
 
+/** The rain goes with the viewer; the roofs are looked at from above when the storm hall comes into view. */
+void AAlSky::Pour(const FVector& Eye, float Seconds)
+{
+	const bool bPours = Current.Rain > .02f;
+	Rain->SetVisibility(bPours && RainNow);
+	if (!bPours || !RainNow)
+	{
+		RoofAge = 0;
+		return;
+	}
+	Rain->SetWorldLocation(Eye);
+	RainNow->SetScalarParameterValue(TEXT("Amount"), Current.Rain);
+	RainNow->SetScalarParameterValue(TEXT("Flash"), Flash);
+	// Twice: what was still streaming in at first is there the second time.
+	const float Was = RoofAge;
+	RoofAge += Seconds;
+	if ((Was <= .1f && RoofAge > .1f) || (Was <= 3 && RoofAge > 3)) Above->CaptureScene();
+}
+
 void AAlSky::BeginPlay()
 {
 	Super::BeginPlay();
+	// 90 metres square over Les Marees, seen from 40 metres up.
+	constexpr float Wide = 9000;
+	const FVector Over(2600, -19700, 4000);
+	Roofs = NewObject<UTextureRenderTarget2D>(this);
+	Roofs->RenderTargetFormat = RTF_R32f;
+	Roofs->ClearColor = FLinearColor(100000, 0, 0);
+	Roofs->InitAutoFormat(1024, 1024);
+	Above->SetWorldLocationAndRotation(Over, FRotator(-90, 0, 0));
+	Above->OrthoWidth = Wide;
+	Above->TextureTarget = Roofs;
+	if (Rain->GetStaticMesh()) RainNow = Rain->CreateDynamicMaterialInstance(0);
+	if (RainNow)
+	{
+		RainNow->SetTextureParameterValue(TEXT("Roofs"), Roofs);
+		RainNow->SetVectorParameterValue(TEXT("Roof"), FLinearColor(Over.X - Wide / 2, Over.Y - Wide / 2, Wide, Over.Z));
+	}
 	NextStrike = FMath::FRandRange(6.f, 16.f);
 }
 
@@ -185,6 +236,7 @@ void AAlSky::Apply(const FAlMood& Mood)
 	SkyLight->SetIntensity(Mood.SkyLight);
 	Fog->SetFogDensity(Mood.FogDensity);
 	Fog->SetVolumetricFogExtinctionScale(Mood.Air);
+	if (Dome->GetStaticMesh()) Fog->SetFogCutoffDistance(Dome->Bounds.SphereRadius * .4f); // the sky paints its own haze
 	Fog->SetVolumetricFogEmissive(Mood.FogGlow + FLinearColor(.5f, .6f, .8f) * Flash * .02f);
 	if (DomeNow)
 	{
@@ -240,4 +292,5 @@ void AAlSky::Tick(float Seconds)
 	Flash = FMath::Max(0.f, Flash - Seconds * 2.2f);
 	Dye(InGlass(Eye));
 	Apply(Mood);
+	if (W->IsGameWorld()) Pour(Eye, Seconds);
 }

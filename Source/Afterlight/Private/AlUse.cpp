@@ -25,10 +25,14 @@ void AAlUse::BeginPlay()
 {
 	Super::BeginPlay();
 	Level = bOn ? 1 : 0;
-	if (!Circuit.IsNone())
-		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
-			if (It->ActorHasTag(Circuit))
-				if (ULightComponent* Light = It->FindComponentByClass<ULightComponent>()) Lamps.Add({ Light, Light->Intensity });
+	const bool bNearest = Kind == EAlUse::LightSwitch && Circuit.IsNone(); // a lamp's own switch
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		ULightComponent* Light = It->FindComponentByClass<ULightComponent>();
+		if (bNearest ? !Light || FVector::Dist(It->GetActorLocation(), GetActorLocation()) > 120 : Circuit.IsNone() || !It->ActorHasTag(Circuit)) continue;
+		if (Light) Lamps.Add({ Light, Light->Intensity });
+		else if (UPrimitiveComponent* Piece = It->FindComponentByClass<UPrimitiveComponent>()) (Kind == EAlUse::Shower ? Streams : Shades).Add(Piece);
+	}
 	if (!bOn) Glow(0);
 }
 
@@ -62,15 +66,17 @@ void AAlUse::Glow(float Amount)
 	const FName* Power = Powers.Find(Circuit);
 	static TWeakObjectPtr<UMaterialParameterCollection> World;
 	if (!World.IsValid()) World = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Afterlight/World/MPC_World.MPC_World"));
+	for (const auto& Shade : Shades) if (Shade.IsValid()) Shade->SetCustomPrimitiveDataFloat(0, 1 - Amount);
+	for (const auto& Stream : Streams) if (Stream.IsValid()) Stream->SetVisibility(Amount > .5f);
 	if (Power && World.IsValid()) UKismetMaterialLibrary::SetScalarParameterValue(this, World.Get(), *Power, Amount);
 }
 
 void AAlUse::Tick(float Seconds)
 {
 	Super::Tick(Seconds);
-	if (Circuit.IsNone()) return;
+	if (Lamps.IsEmpty() && Shades.IsEmpty() && Streams.IsEmpty() && Circuit.IsNone()) return;
 	const float Was = Level;
-	if (bOn && Flicker > 0)
+	if (bOn && Flicker > 0 && Kind != EAlUse::Shower)
 	{
 		Flicker -= Seconds;
 		const float T = GetWorld()->GetTimeSeconds();

@@ -11,6 +11,8 @@ class UMaterialParameterCollection;
 class UPostProcessComponent;
 class USkyLightComponent;
 class UStaticMeshComponent;
+class USceneCaptureComponent2D;
+class UTextureRenderTarget2D;
 class UCurveFloat;
 
 /** The light and weather of one part of the baths. Light is given as it arrives on the ground. */
@@ -87,13 +89,20 @@ public:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UExponentialHeightFogComponent> Fog;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Dome;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UPostProcessComponent> Grade;
+	/** Streaks of rain around the viewer, and the view from above that tells them where the roofs are. */
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Rain;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneCaptureComponent2D> Above;
 
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> LensNow;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> DomeNow;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> RainNow;
+	UPROPERTY(Transient) TObjectPtr<UTextureRenderTarget2D> Roofs;
 
 private:
 	void Apply(const FAlMood& Mood);
 	void Dye(bool bGlass);
+	void Pour(const FVector& Eye, float Seconds);
+	float RoofAge = -1;
 	bool bDyed = false;
 
 	FAlMood Current;

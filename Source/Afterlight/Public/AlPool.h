@@ -36,6 +36,9 @@ public:
 
 	/** Something touched the water: rings spread from there. */
 	void Disturb(const FVector& P, float Strength);
+	/** Told of every blow to the water: the spray listens. */
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FOnDisturb, const FVector& /*On the surface*/, float /*Strength*/);
+	static FOnDisturb OnDisturb;
 	virtual void BeginPlay() override;
 	virtual void Tick(float Seconds) override;
 

@@ -33,5 +33,7 @@ private:
 	void Glow(float Amount);
 	struct FLamp { TWeakObjectPtr<class ULightComponent> Light; float Full; };
 	TArray<FLamp> Lamps;
+	/** Shades and tubes that glow with the lamps, and falling water a valve stops. */
+	TArray<TWeakObjectPtr<class UPrimitiveComponent>> Shades, Streams;
 	float Level = 1, Flicker = 0;
 };
