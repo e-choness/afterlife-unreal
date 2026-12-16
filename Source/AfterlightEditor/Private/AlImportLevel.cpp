@@ -234,6 +234,21 @@ void UAlImportCommandlet::BuildLevel()
 				C->bCastHiddenShadow = true;
 				C->bAffectIndirectLightingWhileHidden = true;
 			}
+			if (MeshName.Contains(TEXT("_cell_R_")))
+			{
+				// The cover on its drum: its shape comes from its material, which the ray-traced and distance-field scenes do not see.
+				C->SetBoundsScale(4);
+				C->SetVisibleInRayTracing(false);
+				C->bAffectDistanceFieldLighting = false;
+				C->bAffectDynamicIndirectLighting = false;
+			}
+			else if (MeshName.Contains(TEXT("_cell_E_")))
+			{
+				C->bRenderInMainPass = false;
+				C->bRenderInDepthPass = false;
+				C->bVisibleInReflectionCaptures = false;
+				C->bVisibleInRealTimeSkyCaptures = false;
+			}
 			A->Tags.Add(FName(Name / Part));
 			if (D->HasTypedField<EJson::Boolean>(TEXT("stream")) && D->GetBoolField(TEXT("stream"))) A->Tags.Add(FName(TEXT("stream:") + Part));
 			++Pieces;
@@ -263,9 +278,11 @@ void UAlImportCommandlet::BuildLevel()
 				const FString Part = D->GetStringField(TEXT("part"));
 				const int32 Kind = D->GetIntegerField(TEXT("kind"));
 				// Lit windows across the town glow by themselves.
-				if (Part == TEXT("horizon") || Kind == 3 || Kind == 0 || (Part == TEXT("hall5") && D->GetNumberField(TEXT("power")) < 1)) continue;
+				FString Map;
+				D->TryGetStringField(TEXT("map"), Map);
+				if (Map.Contains(TEXT("faubourg")) || Part == TEXT("horizon") || Kind == 3 || Kind == 0 || (Part == TEXT("hall5") && D->GetNumberField(TEXT("power")) < 1)) continue;
 				const FVector Rgb = Numbers(D, TEXT("rgb")), At = Numbers(D, TEXT("at")), Size = Numbers(D, TEXT("size"));
-				const double Light = D->GetNumberField(TEXT("power")) * D->GetNumberField(TEXT("area")) * .3;
+				const double Light = D->GetNumberField(TEXT("power")) * D->GetNumberField(TEXT("area")) * (Part == TEXT("tubes") ? .075 : Kind == 34 ? .05 : Name == TEXT("nocturne") ? .8 : Part == TEXT("tower") ? .75 : .45); // tubes are round and half hidden, screens look one way
 				if (Light * Rgb.GetMax() < .004) continue;
 				FGlow* Near = Glows.FindByPredicate([&](const FGlow& G) { return G.Part == Part && FVector::Dist(G.At / G.Weight, At) < (Part == TEXT("tubes") ? 1.1 : .55); });
 				if (!Near) { Near = &Glows.AddDefaulted_GetRef(); Near->Part = Part; }
@@ -294,7 +311,7 @@ void UAlImportCommandlet::BuildLevel()
 		auto Tube = [&](FVector At, FVector Along, FLinearColor Flux) { Lamps += B.Lamp(Place(At.X, At.Y - .14, At.Z) /* under its housing */, Flux * float(UE_PI * Along.Size() * 1.6), 10, 0, FVector::DownVector, 80, At.Z > -42 ? TEXT("second/passage") : At.Z > -49 ? TEXT("second/changing") : At.Z > -60 ? TEXT("second/showers") : TEXT("second/gallery"), TEXT("Tube")) != nullptr; };
 		const double Ys[] = { 2.51, 1.99, 2.11, 2.46 }, Zs[] = { -33.16, -35.86, -38.45, -40.85 }, Power[] = { .45, .66, 1.77, 2.88 };
 		for (int32 I = 0; I < 4; ++I) Tube(FVector(-2.885, Ys[I], Zs[I]), FVector(.543, 0, 0), FMath::Lerp(FLinearColor(1, .648f, .291f), FLinearColor(.69f, .94f, 1), I / 3.f) * float(Power[I]));
-		const FLinearColor White(2.77f, 3.04f, 3.33f);
+		const FLinearColor White(2.25f, 3.0f, 3.65f);
 		for (const double X : { -7.1, -2.5, 2.56 })
 		{
 			Tube(FVector(X, 3.31, -43.97), FVector(.75, 0, 0), White);
@@ -313,9 +330,9 @@ void UAlImportCommandlet::BuildLevel()
 			auto At = [&](int32 K) { return F[I + K]->AsNumber(); };
 			const int32 Kind = int32(At(11));
 			const FVector Axis = Turn(FVector(At(8), At(9), At(10))).GetSafeNormal();
-			// Wall brackets throw light all round; hoods and the projector throw it one way.
-			const double Cone = Kind == 7 ? 9 : Kind == 1 || Kind == 5 ? 62 : 84;
-			Lamps += B.Lamp(Place(At(0), At(1), At(2)) + Axis * 6, FLinearColor(At(4), At(5), At(6)) * float(UE_PI), At(3) * 25, 0, Axis, Cone, TEXT("theatre"), FString::Printf(TEXT("Fixture %d"), Kind)) != nullptr;
+			// Globes and wall brackets throw light all round; hoods and the projector throw it one way.
+			const double Cone = Kind == 7 ? 9 : Kind == 1 ? 60 : Kind == 6 ? 74 : 0;
+			Lamps += B.Lamp(Place(At(0), At(1), At(2)) + Axis * 6, FLinearColor(At(4), At(5), At(6)) * 2.f, At(3) * 25, 0, Axis, Cone, TEXT("theatre"), FString::Printf(TEXT("Fixture %d"), Kind)) != nullptr;
 		}
 	}
 
@@ -347,6 +364,7 @@ void UAlImportCommandlet::BuildLevel()
 		{ EAlUse::Projector, 4.36, -1.72, -111., nullptr, true, 34, nullptr },
 		{ EAlUse::Bell, 5.66, -1.95, -115.74, nullptr, true, 24, nullptr },
 		{ EAlUse::LightSwitch, .396, -4.2, -154.93, TEXT("theatre"), true, 22, nullptr },
+		{ EAlUse::Cover, -8.6, .7, -154.1, nullptr, false, 45, nullptr },
 		{ EAlUse::Phone, 43.13, 5.11, -200.3, nullptr, false, 17, nullptr },
 		{ EAlUse::Radio, 41.51, 5.4, -202.13, nullptr, false, 28, nullptr },
 		{ EAlUse::LightSwitch, 42.95, 5.4, -199.07, TEXT("marees/tower"), true, 20, nullptr },

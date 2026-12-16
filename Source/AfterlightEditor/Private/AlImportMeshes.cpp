@@ -86,8 +86,11 @@ void UAlImportCommandlet::ImportMeshes(const FString& Section, bool bOnlySolids)
 	}
 
 	const bool bOnlyMoving = FParse::Param(FCommandLine::Get(), TEXT("moving"));
+	FString Named;
+	FParse::Value(FCommandLine::Get(), TEXT("named="), Named);
 	for (const TSharedPtr<FJsonValue>& Value : Json->GetArrayField(TEXT("meshes")))
 	{
+		if (!Named.IsEmpty() && !Value->AsObject()->GetStringField(TEXT("name")).Contains(Named)) continue;
 		if (bOnlySolids || (bOnlyMoving && Value->AsObject()->GetIntegerField(TEXT("row")) == 0 && !Value->AsObject()->GetBoolField(TEXT("translucent")))) continue;
 		const TSharedPtr<FJsonObject> D = Value->AsObject();
 		const int32 NumVerts = D->GetIntegerField(TEXT("verts")), NumIndices = D->GetIntegerField(TEXT("indices"));
@@ -180,7 +183,7 @@ void UAlImportCommandlet::ImportMeshes(const FString& Section, bool bOnlySolids)
 	// What you walk on and bump into, invisible, one piece per 12 m.
 	for (const TSharedPtr<FJsonValue>& Value : Json->GetArrayField(TEXT("solids")))
 	{
-		if (bOnlyMoving) break;
+		if (bOnlyMoving || !Named.IsEmpty()) break;
 		const TSharedPtr<FJsonObject> D = Value->AsObject();
 		const int32 Num = D->GetIntegerField(TEXT("verts"));
 		TArray<FVector3f> P;

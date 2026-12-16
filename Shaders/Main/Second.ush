@@ -20,6 +20,8 @@ if (kind == 31)
 	color = vec3(.03, .027, .024); rough = .4;
 }
 else s.surface(color, rough, reflectance, N, px.G, kind, AlPitch(UV1.x), px.Dx, px.Dy, px.Du, px.Dv, px.Distance);
+// The viewing gallery gets its daylight through the pool: the water has kept the warm part.
+if (s.world.y < -.264 && s.world.x > 5.04 && s.world.x < 9.43 && s.world.z < -67.7 && s.world.z > -88.3) color *= float3(.46, .93, 1.06);
 Normal = AL_NORMAL(N, Moved); Rough = rough; Metal = saturate(metal); Occ = 1.; Spec = saturate(reflectance / .08);
 Mask = Cut > 0. ? step(Cut, texel.a) : 1.; Under = sqrt(saturate(color)) * (kind == 2 ? .45 : .6);
 return color;

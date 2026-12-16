@@ -5,7 +5,7 @@ float pace = 880. + 260. * frac(seed.x * 37.7 + seed.y * 11.3);
 float3 wind = float3(95. + 30. * sin(now * .31), 45., -pace), p = seed * Box + wind * now;
 p = eye + (frac((p - eye) / Box) - .5) * Box;
 // Under a roof, there is none.
-float2 uv = (p.yx - Roof.yx) / Roof.z; uv.y = 1. - uv.y; float top = Roofs.SampleLevel(RoofsSampler, uv, 0.).r;
+float2 uv = (p.xy - Roof.xy) / Roof.z; float top = Roofs.SampleLevel(RoofsSampler, uv, 0.).r;
 float open = all(abs(uv - .5) < .5) ? step(Roof.w - top, p.z - 4.) : 0.; open *= step(seed.z * .96 + .02, Amount) * step(.001, top);
 float3 along = normalize(wind), toEye = normalize(eye - p), side = normalize(cross(along, toEye));
 float far = length(eye - p), wide = max(.11, far * .00085) * open, tall = (15. + 11. * frac(seed.z * 53.)) * open;

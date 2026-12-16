@@ -4,7 +4,7 @@
 #include "AlUse.generated.h"
 
 UENUM()
-enum class EAlUse : uint8 { LightSwitch, Shower, Phone, Arcade, Radio, Fountain, Bell, Neon, Projector };
+enum class EAlUse : uint8 { LightSwitch, Shower, Phone, Arcade, Radio, Fountain, Bell, Neon, Projector, Cover };
 
 /** Something a hand can work: a switch, a valve, the payphone, the pinball, the radio. */
 UCLASS()
@@ -25,6 +25,8 @@ public:
 
 	FText Offer() const;
 	void Use(const FVector& Hand);
+	/** Seconds the pool cover takes from its drum to the far wall. */
+	static constexpr float Run = 26;
 	/** Told when one is worked: the sounds listen. */
 	DECLARE_MULTICAST_DELEGATE_OneParam(FOnUse, AAlUse*);
 	static FOnUse OnUse;

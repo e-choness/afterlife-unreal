@@ -32,7 +32,7 @@ private:
 	void BuildLevel();
 	void ImportSounds();
 
-	UMaterial* BuildMaster(const FString& Name, const FString& Body, const FString& Include, bool bTranslucent);
+	UMaterial* BuildMaster(const FString& Name, const FString& Body, const FString& Include, bool bTranslucent, bool bRolls = false);
 	TSharedPtr<FJsonObject> LoadJson(const FString& Path) const;
 	UTexture* Picture(const FString& WebPath) const;
 

@@ -48,6 +48,7 @@ FText AAlUse::Offer() const
 	case EAlUse::Fountain: return NSLOCTEXT("Afterlight", "Fountain", "E to drink");
 	case EAlUse::Bell: return NSLOCTEXT("Afterlight", "Bell", "E to ring");
 	case EAlUse::Neon: return NSLOCTEXT("Afterlight", "Neon", "E for the sign");
+	case EAlUse::Cover: return bOn ? NSLOCTEXT("Afterlight", "CoverBack", "E to roll the cover back") : NSLOCTEXT("Afterlight", "CoverOut", "E to draw the cover over the pool");
 	default: return bOn ? NSLOCTEXT("Afterlight", "ProjectorOff", "E to stop the projector") : NSLOCTEXT("Afterlight", "ProjectorOn", "E to start the projector");
 	}
 }
@@ -62,18 +63,27 @@ void AAlUse::Use(const FVector& Hand)
 void AAlUse::Glow(float Amount)
 {
 	for (const FLamp& Lamp : Lamps) if (Lamp.Light.IsValid()) Lamp.Light->SetIntensity(Lamp.Full * Amount);
+	const bool bCover = Kind == EAlUse::Cover;
 	static const TMap<FName, FName> Powers = { { TEXT("second"), TEXT("PowerSecond") }, { TEXT("theatre"), TEXT("PowerTheatre") }, { TEXT("marees"), TEXT("PowerMarees") }, { TEXT("nocturne"), TEXT("PowerNocturne") }, { TEXT("neon"), TEXT("Neon") }, { TEXT("arcade"), TEXT("Arcade") } };
 	const FName* Power = Powers.Find(Circuit);
 	static TWeakObjectPtr<UMaterialParameterCollection> World;
 	if (!World.IsValid()) World = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Afterlight/World/MPC_World.MPC_World"));
 	for (const auto& Shade : Shades) if (Shade.IsValid()) Shade->SetCustomPrimitiveDataFloat(0, 1 - Amount);
 	for (const auto& Stream : Streams) if (Stream.IsValid()) Stream->SetVisibility(Amount > .5f);
+	if (bCover && World.IsValid()) UKismetMaterialLibrary::SetScalarParameterValue(this, World.Get(), TEXT("Cover"), FMath::SmoothStep(0.f, 1.f, Amount) * .35f + Amount * .65f);
 	if (Power && World.IsValid()) UKismetMaterialLibrary::SetScalarParameterValue(this, World.Get(), *Power, Amount);
 }
 
 void AAlUse::Tick(float Seconds)
 {
 	Super::Tick(Seconds);
+	if (Kind == EAlUse::Cover)
+	{
+		const float Before = Level;
+		Level = FMath::FInterpConstantTo(Level, bOn ? 1.f : 0.f, Seconds, 1 / Run);
+		if (Level != Before) Glow(Level);
+		return;
+	}
 	if (Lamps.IsEmpty() && Shades.IsEmpty() && Streams.IsEmpty() && Circuit.IsNone()) return;
 	const float Was = Level;
 	if (bOn && Flicker > 0 && Kind != EAlUse::Shower)

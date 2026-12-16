@@ -7,7 +7,7 @@ float bend = 1. + Body * Distort * (r2 + .31 * r2 * r2 - .968); float2 st = .5 +
 // What replaces the tone mapper is handed a picture with its exposure already in: out with it, the gain comes below.
 #define AL_SCENE(q) (SceneTextureLookup(Parameters, ViewportUVToSceneTextureUV(saturate(float2((q).x, 1. - (q).y)), 14), 14, false).rgb * View.OneOverPreExposure)
 float2 px = GetSceneTextureViewSize(14).zw, drift = p * r2 * r2 * min(Fringe, px.x * 1.8) * Body;
-float gain = Gain;
+float gain = min(Gain, Widest);
 float3 c = AL_SCENE(st);
 float3 around = .25 * (AL_SCENE(st + float2(px.x, 0.)) + AL_SCENE(st - float2(px.x, 0.)) + AL_SCENE(st + float2(0., px.y)) + AL_SCENE(st - float2(0., px.y)));
 c.r = lerp(c.r, AL_SCENE(st + drift).r, .67); c.b = lerp(c.b, AL_SCENE(st - drift).b, .72);

@@ -16,6 +16,7 @@
 #include "Materials/MaterialExpressionTextureObjectParameter.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialExpressionVertexColor.h"
+#include "Materials/MaterialExpressionWorldPosition.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "RHIShaderPlatform.h"
@@ -63,11 +64,11 @@ int32 PropFamily(const FString& Name)
 }
 
 /** What the running game changes for every surface at once. */
-const TCHAR* WorldValues[] = { TEXT("PowerSecond"), TEXT("PowerTheatre"), TEXT("PowerMarees"), TEXT("PowerNocturne"), TEXT("Neon"), TEXT("Arcade"), TEXT("Rain"), TEXT("Daylight") };
+const TCHAR* WorldValues[] = { TEXT("PowerSecond"), TEXT("PowerTheatre"), TEXT("PowerMarees"), TEXT("PowerNocturne"), TEXT("Neon"), TEXT("Arcade"), TEXT("Rain"), TEXT("Daylight"), TEXT("Cover") };
 }
 
 /** One master: every input of the surface, a Custom node that holds it, and its results. */
-UMaterial* UAlImportCommandlet::BuildMaster(const FString& Name, const FString& Body, const FString& Include, bool bTranslucent)
+UMaterial* UAlImportCommandlet::BuildMaster(const FString& Name, const FString& Body, const FString& Include, bool bTranslucent, bool bRolls)
 {
 	UMaterial* M = Make<UMaterial>(FString::Printf(TEXT("%s/Materials/%s"), Home, *Name));
 	M->PreEditChange(nullptr);
@@ -218,6 +219,32 @@ UMaterial* UAlImportCommandlet::BuildMaster(const FString& Name, const FString& 
 	else Results->OpacityMask.Connect(6, Node);
 	Results->EmissiveColor.Connect(7, Node);
 	Results->SubsurfaceColor.Connect(8, Node);
+	if (bRolls)
+	{
+		auto* Roll = G.Add<UMaterialExpressionCustom>();
+		Roll->Description = TEXT("Roll");
+		Roll->Code = TEXT("// The included body ends with its own return.\n#include \"/Afterlight/Main/CoverRoll.ush\"\n");
+		Roll->OutputType = CMOT_Float3;
+		Roll->Inputs.Reset();
+		auto Feed = [&](const TCHAR* InputName, UMaterialExpression* E)
+		{
+			FCustomInput& In = Roll->Inputs.AddDefaulted_GetRef();
+			In.InputName = InputName;
+			In.Input.Connect(0, E);
+		};
+		auto* Where = G.Add<UMaterialExpressionWorldPosition>();
+		Where->WorldPositionShaderOffset = WPT_ExcludeAllShaderOffsets;
+		Feed(TEXT("Where"), Where);
+		auto* Cover = G.Add<UMaterialExpressionCollectionParameter>();
+		Cover->Collection = World;
+		Cover->ParameterName = TEXT("Cover");
+		Cover->ParameterId = World->GetParameterId(TEXT("Cover"));
+		Feed(TEXT("Cover"), Cover);
+		auto* Which = G.Add<UMaterialExpressionScalarParameter>();
+		Which->ParameterName = TEXT("Kind");
+		Feed(TEXT("Kind"), Which);
+		Results->WorldPositionOffset.Connect(0, Roll);
+	}
 	M->bTangentSpaceNormal = false;
 	M->TwoSided = bTranslucent;
 	M->BlendMode = bTranslucent ? BLEND_Translucent : BLEND_Opaque;
@@ -243,7 +270,7 @@ void UAlImportCommandlet::BuildMasters()
 		if (World->ScalarParameters.ContainsByPredicate([&](const FCollectionScalarParameter& P) { return P.ParameterName == Value; })) continue;
 		FCollectionScalarParameter& P = World->ScalarParameters.AddDefaulted_GetRef();
 		P.ParameterName = Value;
-		P.DefaultValue = 1;
+		P.DefaultValue = FString(Value) == TEXT("Cover") ? 0 : 1; // rolled up
 	}
 	World->PostEditChange();
 	Save(World);
@@ -256,6 +283,7 @@ void UAlImportCommandlet::BuildMasters()
 	BuildMaster(TEXT("M_Hall"), TEXT("Hall"), TEXT("AfterlightHall"), false);
 	BuildMaster(TEXT("M_Second"), TEXT("Second"), TEXT("AfterlightSecond"), false);
 	BuildMaster(TEXT("M_Theatre"), TEXT("Theatre"), TEXT("AfterlightTheatre"), false);
+	BuildMaster(TEXT("M_Cover"), TEXT("Theatre"), TEXT("AfterlightTheatre"), false, true);
 	BuildMaster(TEXT("M_Worn"), TEXT("Worn"), TEXT("AfterlightWorn"), false);
 	BuildMaster(TEXT("M_Clear"), TEXT("Clear"), TEXT("AfterlightCommon"), true);
 	UE_LOG(LogAlImport, Display, TEXT("Masters built"));
@@ -268,7 +296,8 @@ void UAlImportCommandlet::ImportMaterials(const FString& Section)
 	const TCHAR* Solid = bHall ? TEXT("M_Hall") : Section == TEXT("second") ? TEXT("M_Second") : Section == TEXT("theatre") ? TEXT("M_Theatre") : TEXT("M_Worn");
 	UMaterial* Opaque = Load<UMaterial>(FString::Printf(TEXT("%s/Materials/%s"), Home, Solid));
 	UMaterial* Clear = Load<UMaterial>(FString(Home) + TEXT("/Materials/M_Clear"));
-	check(Opaque && Clear);
+	UMaterial* Cover = Load<UMaterial>(FString(Home) + TEXT("/Materials/M_Cover"));
+	check(Opaque && Clear && Cover);
 	int32 Count = 0;
 	for (const TSharedPtr<FJsonValue>& Value : Json->GetArrayField(TEXT("materials")))
 	{
@@ -285,7 +314,7 @@ void UAlImportCommandlet::ImportMaterials(const FString& Section)
 		auto* MI = Make<UMaterialInstanceConstant>(FString::Printf(TEXT("%s/Materials/%s/MI_%s_%03d"), Home, *Section, *Section, Id));
 		MI->PreEditChange(nullptr);
 		MI->ClearParameterValuesEditorOnly();
-		MI->SetParentEditorOnly(bClear ? Clear : Opaque);
+		MI->SetParentEditorOnly(bClear ? Clear : Section == TEXT("theatre") && (Kind == 32 || Kind == 34) ? Cover : Opaque);
 		auto Scalar = [&](const TCHAR* P, double V) { MI->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(P), float(V)); };
 		auto Texture = [&](const TCHAR* P, UTexture* T) { if (T) MI->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(P), T); };
 		FString Map, NormalMap;

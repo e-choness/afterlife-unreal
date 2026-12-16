@@ -1,0 +1,23 @@
+// The pool cover: slats drawn off a drum at the tank's far end and run out over the water. Cover 0 is rolled up, 1 is shut.
+float3 p = float3(Where.x, Where.z, Where.y) * .01, was = p; // the web version's axes, metres
+if (Kind > 33.)
+{
+	float turn = Cover * 19.76 / .329, s, c; sincos(turn, s, c);
+	float2 pivot = float2(.447, -154.319), d = p.yz - pivot;
+	p.yz = pivot + float2(c * d.x - s * d.y, s * d.x + c * d.y);
+}
+else
+{
+	p.z -= 17. - 19.76 * Cover;
+	float tail = -153.818 - p.z;
+	if (tail > 0.)
+	{
+		float a = clamp(tail / .156, 0., 1.57079633), radius = .156 - (p.y + .11);
+		p.y = .046 - radius * cos(a) + clamp(tail - .245044, 0., .414);
+		p.z = -153.818 - radius * sin(a);
+	}
+	// The slats lie on water that still moves a little.
+	else p.y += .004 * sin(was.z * 2.1 + View.GameTime * 1.3) * saturate(-tail);
+}
+p -= was;
+return float3(p.x, p.z, p.y) * 100.;

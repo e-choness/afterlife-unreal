@@ -274,8 +274,8 @@ void UAlImportCommandlet::BuildWorldAssets()
 	};
 	Water(TEXT("Pool"), FLinearColor(.227f, .063f, .030f), FLinearColor(.004f, .03f, .05f), .55f, 0, 0, FLinearColor::Black);
 	Water(TEXT("Iris"), FLinearColor(.354f, .234f, .259f), FLinearColor(.004f, .02f, .02f), .3f, 0, 0, FLinearColor::Black);
-	Water(TEXT("Tank"), FLinearColor(.21f, .085f, .078f), FLinearColor(.01f, .05f, .055f), .3f, 0, .2f, FLinearColor::Black);
-	Water(TEXT("Waves"), FLinearColor(.632f, .276f, .317f), FLinearColor(.02f, .07f, .075f), 1, 1, 0, FLinearColor(29, -178, 0));
+	Water(TEXT("Tank"), FLinearColor(.21f, .085f, .078f), FLinearColor(.004f, .028f, .026f), .55f, 0, .12f, FLinearColor::Black);
+	Water(TEXT("Waves"), FLinearColor(.632f, .276f, .317f), FLinearColor(.02f, .07f, .075f), 2.2f, 1, 0, FLinearColor(29, -178, 0));
 	Water(TEXT("Night"), FLinearColor(.243f, .176f, .192f), FLinearColor(.01f, .02f, .025f), .4f, 0, .1f, FLinearColor::Black);
 	Water(TEXT("Black"), FLinearColor(6, 5, 5.5f), FLinearColor(.1f, .14f, .1f), .12f, 0, 1, FLinearColor::Black);
 	{
@@ -299,7 +299,7 @@ void UAlImportCommandlet::BuildWorldAssets()
 		K.In(N, TEXT("Far"), K.Scene(PPI_SceneDepth));
 		K.In(N, TEXT("Gain"), K.Add<UMaterialExpressionEyeAdaptation>());
 		K.In(N, TEXT("ToSun"), K.Vector(TEXT("ToSun"), FLinearColor(-.8686f, -.4029f, .2885f)));
-		const TTuple<const TCHAR*, float> Values[] = { { TEXT("Body"), 1.f }, { TEXT("Distort"), .103f }, { TEXT("Fringe"), .00062f }, { TEXT("Sharp"), .95f }, { TEXT("Halo"), 1.f }, { TEXT("Grain"), .019f }, { TEXT("Maritime"), 0.f }, { TEXT("Sunny"), 1.f }, { TEXT("Open"), 1.f } };
+		const TTuple<const TCHAR*, float> Values[] = { { TEXT("Body"), 1.f }, { TEXT("Distort"), .103f }, { TEXT("Fringe"), .00062f }, { TEXT("Sharp"), .95f }, { TEXT("Halo"), 1.f }, { TEXT("Grain"), .019f }, { TEXT("Maritime"), 0.f }, { TEXT("Sunny"), 1.f }, { TEXT("Open"), 1.f }, { TEXT("Widest"), 7.8f } };
 		for (const auto& V : Values) K.In(N, V.Get<0>(), K.Scalar(V.Get<0>(), V.Get<1>()));
 		K.M->GetEditorOnlyData()->EmissiveColor.Connect(0, N);
 		K.Done();

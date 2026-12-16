@@ -16,6 +16,14 @@
 
 namespace
 {
+// For trying out a mood without rebuilding: multiply what the moods say.
+float GSky = 1, GSun = 1, GFog = 1, GAir = 1, GBounce = 1;
+FAutoConsoleVariableRef CSky(TEXT("al.Sky"), GSky, TEXT("Sky light"));
+FAutoConsoleVariableRef CSun(TEXT("al.Sun"), GSun, TEXT("Sun"));
+FAutoConsoleVariableRef CFog(TEXT("al.Fog"), GFog, TEXT("Fog density"));
+FAutoConsoleVariableRef CAir(TEXT("al.Air"), GAir, TEXT("Shafts of light"));
+FAutoConsoleVariableRef CBounce(TEXT("al.Bounce"), GBounce, TEXT("Bounced light"));
+
 FAlMood Mix(const FAlMood& A, const FAlMood& B, float T)
 {
 	if (T <= 0) return A;
@@ -32,6 +40,8 @@ FAlMood Mix(const FAlMood& A, const FAlMood& B, float T)
 	M.Flare = FMath::Lerp(A.Flare, B.Flare, T);
 	M.Rain = FMath::Lerp(A.Rain, B.Rain, T);
 	M.Maritime = FMath::Lerp(A.Maritime, B.Maritime, T);
+	M.Metered = FMath::Lerp(A.Metered, B.Metered, T);
+	M.Bounce = FMath::Lerp(A.Bounce, B.Bounce, T);
 	M.MaxGain = FMath::Lerp(A.MaxGain, B.MaxGain, T);
 	return M;
 }
@@ -95,15 +105,28 @@ AAlSky::AAlSky()
 	Glass.ToSun = FVector(-.251, -.271, .929);
 	Glass.Sun = FLinearColor(11.02f, 9.52f, 8.34f);
 	Glass.Flare = 0;
+	Glass.SkyLight = .6f;
+	Glass.Bounce = 1;
+	Cellar.Metered = 72;
 	Well.ToSun = FVector(-.8028, .1709, .5713);
 	Well.Sun = FLinearColor(2.92f, 1.743f, .878f);
 	Well.FogDensity = .02f;
 	Well.Flare = 0;
+	Well.MaxGain = 3.2f;
+	Well.SkyLight = Well.Bounce = 1;
+
+	Plunge.ToSun = FVector(-.873, -.405, .29);
+	Plunge.Flare = .5f;
+	Plunge.FogDensity = .022f;
+	Plunge.Air = .8f;
+	Plunge.Bounce = 1;
 
 	Storm.ToSun = FVector(.4174, -.8995, .1295);
 	Storm.Sun = FLinearColor(2.82f, 1.483f, .762f);
 	Storm.Flare = .5f;
-	Storm.FogDensity = .012f;
+	Storm.FogDensity = .026f;
+	Storm.SkyLight = 5;
+	Storm.Bounce = 2.5f;
 	Storm.Air = .6f;
 	Storm.Storm = 1;
 	Storm.Rain = 1;
@@ -111,11 +134,12 @@ AAlSky::AAlSky()
 
 	Night.ToSun = FVector(.3131, -.9318, .1836);
 	Night.Sun = FLinearColor(.30f, .455f, .655f);
-	Night.Flare = .06f;
-	Night.FogDensity = .012f;
-	Night.Air = 1;
+	Night.Flare = 0;
+	Night.FogDensity = .022f;
+	Night.Air = 2.5f;
 	Night.Night = 1;
-	Night.MaxGain = 2.38f;
+	Night.SkyLight = 3;
+	Night.MaxGain = 3.2f;
 }
 
 void AAlSky::OnConstruction(const FTransform& Transform)
@@ -130,7 +154,7 @@ void AAlSky::OnConstruction(const FTransform& Transform)
 	S.AutoExposureMaxBrightness = 64;
 	S.bOverride_AutoExposureLowPercent = S.bOverride_AutoExposureHighPercent = true;
 	S.AutoExposureLowPercent = 20;
-	S.AutoExposureHighPercent = 96;
+	S.AutoExposureHighPercent = 90;
 	S.bOverride_AutoExposureSpeedUp = S.bOverride_AutoExposureSpeedDown = true;
 	S.AutoExposureSpeedUp = 5.2f;
 	S.AutoExposureSpeedDown = 2.3f;
@@ -181,14 +205,12 @@ void AAlSky::Pour(const FVector& Eye, float Seconds)
 void AAlSky::BeginPlay()
 {
 	Super::BeginPlay();
-	// 90 metres square over Les Marees, seen from 40 metres up.
-	constexpr float Wide = 9000;
-	const FVector Over(2600, -19700, 4000);
-	Roofs = NewObject<UTextureRenderTarget2D>(this);
-	Roofs->RenderTargetFormat = RTF_R32f;
-	Roofs->ClearColor = FLinearColor(100000, 0, 0);
-	Roofs->InitAutoFormat(1024, 1024);
-	Above->SetWorldLocationAndRotation(Over, FRotator(-90, 0, 0));
+	// 84 metres square over Les Marees, seen from 60 metres up: how far a drop falls before it lands. The falling rain
+	// stops there, and the ground (M_Worn's RainTop and RainArea) is wet only where the sky is open above it.
+	constexpr float Wide = 8400;
+	const FVector Over(2900, -18800, 6000);
+	Roofs = LoadObject<UTextureRenderTarget2D>(nullptr, TEXT("/Game/Afterlight/World/RT_RainTop.RT_RainTop"));
+	Above->SetWorldLocationAndRotation(Over, FRotationMatrix::MakeFromXZ(FVector(0, 0, -1), FVector(0, -1, 0)).ToQuat());
 	Above->OrthoWidth = Wide;
 	Above->TextureTarget = Roofs;
 	if (Rain->GetStaticMesh()) RainNow = Rain->CreateDynamicMaterialInstance(0);
@@ -208,7 +230,9 @@ FAlMood AAlSky::At(const FVector& Where) const
 	// Along the walk (y, centimetres): the old baths to -164 m, the wave hall to -226 m, then the night.
 	const float Sea = FMath::SmoothStep(16400.f, 17100.f, float(-Where.Y)), Dark = FMath::SmoothStep(22500.f, 23000.f, float(-Where.Y));
 	if (InGlass(Where)) return Glass;
-	return Mix(Mix(Mix(Evening, Well, FMath::SmoothStep(9650.f, 9950.f, float(-Where.Y))), Storm, Sea), Night, Dark);
+	const FAlMood Deep = Mix(Well, Plunge, FMath::SmoothStep(0.f, 90.f, float(Where.Z)));
+	const FAlMood Old = Mix(Evening, Cellar, FMath::SmoothStep(2150.f, 2450.f, float(-Where.Y)) * (1 - FMath::SmoothStep(3050.f, 3300.f, float(-Where.Y))));
+	return Mix(Mix(Mix(Old, Deep, FMath::SmoothStep(9650.f, 9950.f, float(-Where.Y))), Storm, Sea), Night, Dark);
 }
 
 void AAlSky::Dye(bool bGlass)
@@ -231,10 +255,10 @@ void AAlSky::Apply(const FAlMood& Mood)
 	Sun->SetWorldRotation((-Mood.ToSun).Rotation());
 	const float Lux = FMath::Max(.001f, Mood.Sun.GetMax());
 	Sun->SetLightColor(Mood.Sun / Lux);
-	Sun->SetIntensity(Lux);
-	Sun->SetVolumetricScatteringIntensity(Mood.Air);
-	SkyLight->SetIntensity(Mood.SkyLight);
-	Fog->SetFogDensity(Mood.FogDensity);
+	Sun->SetIntensity(Lux * GSun);
+	Sun->SetVolumetricScatteringIntensity(Mood.Air * GAir);
+	SkyLight->SetIntensity(Mood.SkyLight * GSky);
+	Fog->SetFogDensity(Mood.FogDensity * GFog);
 	Fog->SetVolumetricFogExtinctionScale(Mood.Air);
 	if (Dome->GetStaticMesh()) Fog->SetFogCutoffDistance(Dome->Bounds.SphereRadius * .4f); // the sky paints its own haze
 	Fog->SetVolumetricFogEmissive(Mood.FogGlow + FLinearColor(.5f, .6f, .8f) * Flash * .02f);
@@ -247,12 +271,14 @@ void AAlSky::Apply(const FAlMood& Mood)
 
 	FPostProcessSettings& S = Grade->Settings;
 	S.AutoExposureBias = Exposure;
-	// The gain stays below MaxGain: no metering of anything darker than that answers to.
-	S.AutoExposureMinBrightness = .065f / FMath::Max(.1f, Mood.MaxGain);
+	S.AutoExposureHighPercent = Mood.Metered;
+	S.bOverride_LumenDiffuseColorBoost = true;
+	S.LumenDiffuseColorBoost = Mood.Bounce * GBounce;
 	if (LensNow)
 	{
 		LensNow->SetScalarParameterValue(TEXT("Maritime"), Mood.Maritime);
 		LensNow->SetScalarParameterValue(TEXT("Sunny"), Mood.Flare);
+		LensNow->SetScalarParameterValue(TEXT("Widest"), Mood.MaxGain);
 		LensNow->SetScalarParameterValue(TEXT("Body"), Bodycam);
 		LensNow->SetScalarParameterValue(TEXT("Sharp"), Sharpness);
 		LensNow->SetVectorParameterValue(TEXT("ToSun"), FLinearColor(Mood.ToSun));

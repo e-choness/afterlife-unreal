@@ -29,8 +29,10 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
     for (let i = 0; i < b.attributes.position.count; i++) if (f[i * 4 + 1] > 0 && !mover(section, f[i * 4])) shine(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
   }
   if (section === 'theatre') { const F = JSON.parse(fs.readFileSync(`${SRC}/uniforms.json`)).theatre.fixture; for (let i = 0; i + 11 < F.length; i += 12) shine(F[i], F[i + 1], F[i + 2], 2); }
+  // The passage's outer shell is never seen, only felt as shadow: last, so that it takes no other material's number.
+  if (hall) L.sort((a, c) => (a.material?.name === 'linkEnvelope') - (c.material?.name === 'linkEnvelope'));
   for (const b of L) {
-    if (b.missing || hall && ['linkEnvelope', 'blackwater'].includes(b.material.name)) continue;
+    if (b.missing || hall && b.material.name === 'blackwater') continue;
     if (section === 'gallery') { if ([44, 49, 50].includes(b.i)) continue; /* empty: the page fills them while it runs */ b.map = b.uniforms.surface?.name || b.uniforms.art?.name || null; b.normalMap ||= b.uniforms.normalMap?.name || null; b.cut = b.uniforms.alphaCut || 0; }
     const buf = fs.readFileSync(`${SRC}/${section}/${String(b.i).padStart(3, '0')}.bin`); const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
     const T = { Float32Array, Int8Array, Int16Array, Uint16Array, Uint8Array, Uint32Array }; const at = n => { const a = b.attributes[n]; return a && new T[a.type](ab, a.offset, a.count * a.item); };
@@ -62,13 +64,15 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
       const cell = row ? `m${row}` : `${Math.floor(cx / CELL)}_${Math.floor(cy / CELL)}_${Math.floor(cz / CELL)}`;
       // What glows goes apart: it must not shade the lamp that stands for it.
       const glow = !row && !glassy && shining.size > 0 && shining.has(slot((P[a * 3] + P[idx[t + 1] * 3] + P[idx[t + 2] * 3]) / 3, (P[a * 3 + 1] + P[idx[t + 1] * 3 + 1] + P[idx[t + 2] * 3 + 1]) / 3, (P[a * 3 + 2] + P[idx[t + 1] * 3 + 2] + P[idx[t + 2] * 3 + 2]) / 3));
+      const rolls = section === 'theatre' && (kind === 32 || kind === 34); // the pool cover and its drum
+      const envelope = hall && b.material.name === 'linkEnvelope';
       const stream = kind === 19 && !row && !hall; // falling water, which a valve can stop
-      let key = `${row ? 'move' : 'cell'}|${stream ? 'S' : glassy ? 'T' : glow ? 'G' : 'O'}|${cell}`;
+      let key = rolls ? `cell|R|${kind}` : envelope ? 'cell|E|0' : `${row ? 'move' : 'cell'}|${stream ? 'S' : glassy ? 'T' : glow ? 'G' : 'O'}|${cell}`;
       let g = groups.get(key); while (g && g.tris.size >= SLOTS && !g.tris.has(m.id)) g = groups.get(key += '+'); if (!g) { g = { key, part, row, glassy, glow, stream, tris: new Map(), lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] }; groups.set(key, g); }
       let list = g.tris.get(m.id); if (!list) g.tris.set(m.id, list = []); list.push(b.i, idx[t], idx[t + 1], idx[t + 2]);
       for (const i of [idx[t], idx[t + 1], idx[t + 2]]) for (let k = 0; k < 3; k++) { const v = P[i * 3 + k]; if (v < g.lo[k]) g.lo[k] = v; if (v > g.hi[k]) g.hi[k] = v; }
       // Collision: pieces you would bump into or stand on.
-      const solid = !row && !glassy && (hall ? !/Leaf|paper|litter|fabric|graf|rags|rug|canvas|polyfilm|glint|Shade|Contact|film|kraft/i.test(b.material.name) : !SOFT.has(kind) && !b.cut) && (big > .7 || (big > .35 && Math.min(ex, ez) > .3));
+      const solid = !row && !glassy && !rolls && !envelope && (hall ? !/Leaf|paper|litter|fabric|graf|rags|rug|canvas|polyfilm|glint|Shade|Contact|film|kraft/i.test(b.material.name) : !SOFT.has(kind) && !b.cut) && (big > .7 || (big > .35 && Math.min(ex, ez) > .3));
       // Scenery nobody can reach stands where other rooms are: it must not be felt there.
       const far = hall ? part === 'yard' : ['gardens', 'east', 'outside', 'horizon'].includes(part) || part === 'hotel' && cz + off[2] > -171;
       if (solid && !far) { const ck = `${Math.floor(cx / 12)}_${Math.floor(cz / 12)}`; let c = collision.get(ck); if (!c) collision.set(ck, c = []); for (const i of [idx[t], idx[t + 1], idx[t + 2]]) c.push(P[i * 3] + off[0], P[i * 3 + 1] + off[1], P[i * 3 + 2] + off[2]); }
