@@ -1,0 +1,52 @@
+# Afterlight · Piscine des Ormes, in Unreal Engine 5.9
+
+The [web version](https://afterlight-piscine-des-ormes.openai.chatgpt.site/) rebuilt in Unreal: every mesh, picture, collision limit and viewpoint comes from the running page; light, water, weather, physics, sound and the body are Unreal's.
+
+## Play
+
+Open `Afterlight.uproject` and press Play, or package it with `./tools/package.ps1` (goes to `Packaged/Windows`).
+
+| | |
+|---|---|
+| Move, look | WASD, mouse or arrows |
+| Run, swim faster | Shift |
+| Jump, surface, climb out | Space |
+| Crouch, dive | C |
+| Take, work, climb a ladder | E |
+| Push or throw | Click |
+| Flashlight | F |
+| See yourself | V |
+| Menu: 26 starting points, camera, quality, sound | Esc |
+
+A gamepad works too.
+
+## What Unreal does
+
+- Lumen with hardware ray tracing replaces the page's baked light; MegaLights and virtual shadow maps carry its lamps; volumetric fog makes the shafts.
+- Nanite draws the halls. The page's own surface functions (tiles, rust, leaks, dirt) were ported to HLSL: `Shaders/Ported`.
+- Single Layer Water for the pools, with the page's breaking wave; physics for everything that floats.
+- The visitor is a MetaHuman who walks, swims and climbs. Their feet, arms and shadow are seen from within.
+
+## New here
+
+Light switches, shower valve, fountain curtain, phone, radio, ticket bell, projector, stage lamp, neon sign, arcade machines and a pool cover that rolls out; toys to carry, push and throw; splashes, rings and wet footprints that dry; rain that wets only what is open to the sky; sound for every hall, step and thing.
+
+## Rebuild the content
+
+`Content/` is not in git. It is built from a capture of the web page, kept in `.work/capture` and `.work/sounds`:
+
+1. `tools/capture/*.js` fetch the page's meshes, pictures and reference stills (only if `.work/capture` is gone; they run in a container with Chromium).
+2. `python3 tools/convert/textures.py .work/capture/pictures .work/capture/export .work/textures`
+3. `node --max-old-space-size=12000 tools/convert/meshes.js .work/capture/export .work/meshes`
+4. `node tools/sounds.js` makes missing sounds with SongForge.
+5. `node tools/metahuman.js <other project>/Content /Game/MetaHumans/Builds/MH_Vivian/BP_MH_Vivian` copies the visitor.
+6. `./tools/build.ps1`, then `./tools/import.ps1 -Steps textures,masters,materials,meshes,solids,sounds,world,level`
+
+After a change to a shader, run `import.ps1 -Steps masters,world,level` again.
+
+## Check
+
+- `./tools/tour.ps1 -Stops all` photographs all starting points, `./tools/compare.ps1 'basin2,jardin'` lays them beside the web version.
+- `./tools/play.ps1 -Start basin2 -Keys "hold;W|wait;2|let;W|tap;E|shot;name"` plays the game from a list of keys.
+
+Caches and temporary files stay in `.cache`, never on C:.

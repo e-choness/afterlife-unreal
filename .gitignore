@@ -20,3 +20,4 @@ DerivedDataCache/
 ### Captures of the web version, conversions and caches
 .work/
 .cache/
+Packaged/
