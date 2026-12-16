@@ -19,6 +19,7 @@ public:
 	virtual void OnWorldBeginPlay(UWorld& World) override;
 	virtual void Tick(float Seconds) override;
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UAlPlay, STATGROUP_Tickables); }
+	virtual bool IsTickableWhenPaused() const override { return true; }
 
 private:
 	void Press(const FKey& Key, bool bDown);

@@ -8,6 +8,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -41,7 +42,7 @@ void UAlPlay::Tick(float Seconds)
 	APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	if (!Player) return;
 	if (Tapped.IsValid()) { Press(Tapped, false); Tapped = FKey(); }
-	Left -= FMath::Min(Seconds, .1f);
+	Left -= FMath::Min(float(FApp::GetDeltaTime()), .1f); // the menu stops the world, not this
 	if (Left > 0) return;
 	if (!Lines.IsValidIndex(At))
 	{

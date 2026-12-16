@@ -1,6 +1,6 @@
 # Plays the game off screen by a list of keys (see AlPlay.h): ./tools/play.ps1 -Keys "hold;W|wait;2|let;W|shot;a" -Start bassin
 # Pictures: Saved/Play/<name>.png
-param([string]$Keys, [string]$Start = 'bassin', [int]$Width = 1600, [int]$Height = 900, [string]$Extra = '', [int]$Timeout = 1800, [switch]$Sound)
+param([string]$Keys, [string]$Start = 'bassin', [int]$Width = 1600, [int]$Height = 900, [string]$Extra = '', [int]$Timeout = 240, [switch]$Sound)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/engine.ps1"
 $log = Join-Path $repo 'Saved/Logs/play.txt'

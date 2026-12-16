@@ -56,9 +56,32 @@ void Set(const TCHAR* Name, int32 Value)
 	if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name)) V->Set(Value, ECVF_SetByGameOverride);
 }
 
+/** The engine's own widget style is nearly black and darkens every tint laid over it; these are plain. */
+const FButtonStyle& Plain()
+{
+	static const FButtonStyle Style = []
+	{
+		FSlateBrush Rest = *Flat(), Over = Rest, Down = Rest;
+		Rest.TintColor = FLinearColor(1, 1, 1, .88f);
+		Over.TintColor = FLinearColor::White;
+		Down.TintColor = FLinearColor(1, 1, 1, .7f);
+		return FButtonStyle().SetNormal(Rest).SetHovered(Over).SetPressed(Down).SetDisabled(Rest);
+	}();
+	return Style;
+}
+const FSliderStyle& Groove()
+{
+	static const FSliderStyle Style = []
+	{
+		FSliderStyle S = FCoreStyle::Get().GetWidgetStyle<FSliderStyle>("Slider");
+		return S.SetNormalBarImage(*Flat()).SetHoveredBarImage(*Flat()).SetBarThickness(2);
+	}();
+	return Style;
+}
+
 TSharedRef<SWidget> Press(const FText& Text, TFunction<void()> Do, bool bMain = false)
 {
-	return SNew(SButton).ButtonColorAndOpacity(bMain ? Paper : Faint).ContentPadding(FMargin(22, 9)).HAlign(HAlign_Center).VAlign(VAlign_Center).OnClicked_Lambda([Do] { Do(); return FReply::Handled(); })
+	return SNew(SButton).ButtonStyle(&Plain()).ButtonColorAndOpacity(bMain ? Paper : Faint).ContentPadding(FMargin(14, 9)).HAlign(HAlign_Center).VAlign(VAlign_Center).OnClicked_Lambda([Do] { Do(); return FReply::Handled(); })
 	[
 		SNew(STextBlock).Text(Text).Font(Font(11, bMain ? "Bold" : "Regular")).ColorAndOpacity(bMain ? Print : Ink)
 	];
@@ -297,7 +320,7 @@ TSharedRef<SWidget> AAlScreen::Settings()
 		float* V = &Value;
 		Row(Name, SNew(SBox).WidthOverride(140)
 		[
-			SNew(SSlider).SliderBarColor(Dim.CopyWithNewOpacity(.35f)).SliderHandleColor(Accent).Value_Lambda([=] { return (*V - Min) / (Max - Min); })
+			SNew(SSlider).Style(&Groove()).SliderBarColor(Dim.CopyWithNewOpacity(.35f)).SliderHandleColor(Accent).Value_Lambda([=] { return (*V - Min) / (Max - Min); })
 				.OnValueChanged_Lambda([=, this](float T) { *V = FMath::GridSnap(Min + T * (Max - Min), .05f); Apply(); })
 		], Unit ? TFunction<FText()>([=] { return FText::FromString(FString::Printf(TEXT("%.4g%s"), *V, Unit)); }) : nullptr);
 	};
