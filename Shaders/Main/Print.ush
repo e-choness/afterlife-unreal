@@ -1,5 +1,5 @@
 // The print of a wet bare foot: ball, arch, heel and five toes, or only the drops that fell when Foot is 0.
-float2 p = (Uv - .5) * float2(13., 30.) * float2(Foot < 0. ? -1. : 1., 1.); // centimetres, toes towards -y
+float2 p = (Uv.yx - .5) * float2(13., 30.) * float2(Foot < 0. ? -1. : 1., 1.); // centimetres, toes towards -y; a decal's u runs along its length
 float grain = Texture2DSample(Noise, NoiseSampler, Uv * .6 + Wet * .013).r - .5;
 float ball = length((p - float2(.4, -5.2)) / float2(4.3, 3.6)), heel = length((p - float2(.1, 9.2)) / float2(2.9, 3.4));
 float arch = max(abs(p.x - 1.9 + .016 * p.y * p.y * .4) / 1.5, abs(p.y - 2.2) / 7.5);

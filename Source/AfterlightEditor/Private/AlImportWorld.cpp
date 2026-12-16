@@ -413,7 +413,7 @@ void UAlImportCommandlet::BuildWorldAssets()
 		K.M->GetEditorOnlyData()->WorldPositionOffset.Connect(0, L);
 		K.Done();
 	}
-	Drops(TEXT("Spray"), 420, FVector3f(500, 500, 500));
+	Drops(TEXT("Spray"), 1100, FVector3f(500, 500, 500));
 	{
 		FMaker K(TEXT("M_Print"), World);
 		K.M->MaterialDomain = MD_DeferredDecal;

@@ -1,4 +1,4 @@
 // A drop: clear in the middle, bright on its rim.
 float2 q = Corner.xy * 2. - 1.; float r = dot(q, q);
-Cover = smoothstep(1., .55, r) * (.28 + .5 * smoothstep(.2, .8, r)); Rough = .04;
+Cover = smoothstep(1., .55, r) * (.4 + .5 * smoothstep(.2, .8, r)); Rough = .04;
 return float3(.62, .72, .76);
