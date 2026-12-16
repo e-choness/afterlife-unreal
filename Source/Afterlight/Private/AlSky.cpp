@@ -205,6 +205,7 @@ void AAlSky::Pour(const FVector& Eye, float Seconds)
 void AAlSky::BeginPlay()
 {
 	Super::BeginPlay();
+	OnConstruction(GetActorTransform()); // a packaged level does not run this by itself, and the sky would stay at evening
 	// 84 metres square over Les Marees, seen from 60 metres up: how far a drop falls before it lands. The falling rain
 	// stops there, and the ground (M_Worn's RainTop and RainArea) is wet only where the sky is open above it.
 	constexpr float Wide = 8400;
