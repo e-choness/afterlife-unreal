@@ -2,8 +2,9 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
-#include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
+
+static TArray<TWeakObjectPtr<const AAlPool>> Pools;
 
 AAlPool::AAlPool()
 {
@@ -18,6 +19,8 @@ AAlPool::AAlPool()
 void AAlPool::BeginPlay()
 {
 	Super::BeginPlay();
+	Pools.RemoveAll([](const TWeakObjectPtr<const AAlPool>& P) { return !P.IsValid(); });
+	Pools.Add(this);
 	Look = Surface->CreateDynamicMaterialInstance(0);
 	SetActorTickEnabled(bWaves && Look);
 }
@@ -58,8 +61,9 @@ float AAlPool::HeightAt(const FVector& P) const
 
 const AAlPool* AAlPool::Find(const UWorld* World, const FVector& P, double Margin)
 {
-	for (TActorIterator<AAlPool> It(World); It; ++It)
-		if (It->Holds(P, Margin)) return *It;
+	// Every float asks, every frame: searching the world for pools each time took longer than drawing it.
+	for (const TWeakObjectPtr<const AAlPool>& Pool : Pools)
+		if (const AAlPool* It = Pool.Get(); It && It->GetWorld() == World && It->Holds(P, Margin)) return It;
 	return nullptr;
 }
 

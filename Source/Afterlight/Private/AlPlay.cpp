@@ -56,6 +56,7 @@ void UAlPlay::Tick(float Seconds)
 	if (W[0] == TEXT("hold") || W[0] == TEXT("let")) Press(FKey(*W[1]), W[0] == TEXT("hold"));
 	else if (W[0] == TEXT("tap")) { Tapped = FKey(*W[1]); Press(Tapped, true); Left = .05f; }
 	else if (W[0] == TEXT("wait")) Left = Number(1);
+	else if (W[0] == TEXT("cmd")) Player->ConsoleCommand(W[1].Replace(TEXT("+"), TEXT(" "))); // a command line has no spaces
 	else if (W[0] == TEXT("look")) Player->SetControlRotation(FRotator(Number(2), FMath::RadiansToDegrees(FMath::Atan2(-FMath::Cos(FMath::DegreesToRadians(Number(1))), -FMath::Sin(FMath::DegreesToRadians(Number(1))))), 0));
 	else if (W[0] == TEXT("go") && V) V->GoTo(*W[1]);
 	else if (W[0] == TEXT("at") && V) V->SetActorLocation(FVector(Number(1), Number(3), Number(2)) * 100 + FVector(0, 0, 92));

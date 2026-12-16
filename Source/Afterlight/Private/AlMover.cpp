@@ -18,6 +18,11 @@ AAlMover::AAlMover()
 	Glass->SetupAttachment(Body);
 	Glass->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Glass->SetCastShadow(false);
+	for (UStaticMeshComponent* C : { Body.Get(), Glass.Get() })
+	{
+		C->SetGenerateOverlapEvents(false);
+		C->SetCanEverAffectNavigation(false);
+	}
 }
 
 void AAlMover::BeginPlay()
@@ -109,6 +114,12 @@ void AAlMover::Float(float Seconds)
 void AAlMover::Tick(float Seconds)
 {
 	Super::Tick(Seconds);
+	// Nothing stirs in a hall that is not shown.
+	if (IsHidden())
+	{
+		if (Kind == EAlMover::Toy && !bHeld && Body->IsAnyRigidBodyAwake()) Body->PutAllRigidBodiesToSleep();
+		return;
+	}
 	const double Time = GetWorld()->GetTimeSeconds();
 	switch (Kind)
 	{
