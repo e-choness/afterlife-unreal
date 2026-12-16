@@ -296,7 +296,7 @@ void UAlImportCommandlet::BuildLevel()
 				D->TryGetStringField(TEXT("map"), Map);
 				if (Map.Contains(TEXT("faubourg")) || Part == TEXT("horizon") || Kind == 3 || Kind == 0 || (Part == TEXT("hall5") && D->GetNumberField(TEXT("power")) < 1)) continue;
 				const FVector Rgb = Numbers(D, TEXT("rgb")), At = Numbers(D, TEXT("at")), Size = Numbers(D, TEXT("size"));
-				const double Light = D->GetNumberField(TEXT("power")) * D->GetNumberField(TEXT("area")) * (Part == TEXT("tubes") ? .075 : Kind == 34 ? .05 : Name == TEXT("nocturne") ? .8 : Part == TEXT("tower") ? 1.35 : .45); // tubes are round and half hidden, screens look one way
+				const double Light = D->GetNumberField(TEXT("power")) * D->GetNumberField(TEXT("area")) * (Part == TEXT("tubes") ? .2 : Kind == 34 ? .05 : Name == TEXT("nocturne") ? .8 : Part == TEXT("tower") ? 1.35 : .45); // tubes are round and half hidden, screens look one way
 				if (Light * Rgb.GetMax() < .004) continue;
 				FGlow* Near = Glows.FindByPredicate([&](const FGlow& G) { return G.Part == Part && FVector::Dist(G.At / G.Weight, At) < (Part == TEXT("tubes") ? 1.1 : .55); });
 				if (!Near) { Near = &Glows.AddDefaulted_GetRef(); Near->Part = Part; }
