@@ -174,6 +174,14 @@ UMaterial* UAlImportCommandlet::BuildMaster(const FString& Name, const FString& 
 		Texture(TEXT("DecayN"), Picture(TEXT("/theatre/decay-n.webp")), SAMPLERTYPE_LinearColor);
 		Scalar(TEXT("Room"), 2);
 		Shared(TEXT("Power"), TEXT("PowerTheatre"));
+		for (const TCHAR* Put : { TEXT("Unlit"), TEXT("Unlit2") })
+		{
+			auto* Unlit = G.Add<UMaterialExpressionCollectionParameter>();
+			Unlit->Collection = World;
+			Unlit->ParameterName = Put;
+			Unlit->ParameterId = World->GetParameterId(Put);
+			Input(Put, Unlit);
+		}
 	}
 	if (Body == TEXT("Worn"))
 	{
@@ -221,6 +229,7 @@ UMaterial* UAlImportCommandlet::BuildMaster(const FString& Name, const FString& 
 	Results->SubsurfaceColor.Connect(8, Node);
 	if (bRolls)
 	{
+		M->MaxWorldPositionOffsetDisplacement = 2200; // the slats travel this far from where they were rolled up
 		auto* Roll = G.Add<UMaterialExpressionCustom>();
 		Roll->Description = TEXT("Roll");
 		Roll->Code = TEXT("// The included body ends with its own return.\n#include \"/Afterlight/Main/CoverRoll.ush\"\n");
@@ -271,6 +280,13 @@ void UAlImportCommandlet::BuildMasters()
 		FCollectionScalarParameter& P = World->ScalarParameters.AddDefaulted_GetRef();
 		P.ParameterName = Value;
 		P.DefaultValue = FString(Value) == TEXT("Cover") ? 0 : 1; // rolled up
+	}
+	for (const FName Put : { FName("Unlit"), FName("Unlit2") })
+	{
+		if (World->GetVectorParameterByName(Put)) continue;
+		FCollectionVectorParameter& P = World->VectorParameters.AddDefaulted_GetRef();
+		P.ParameterName = Put;
+		P.DefaultValue = FLinearColor(0, 0, 0, 0);
 	}
 	World->PostEditChange();
 	Save(World);

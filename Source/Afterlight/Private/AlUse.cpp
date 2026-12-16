@@ -25,7 +25,7 @@ void AAlUse::BeginPlay()
 {
 	Super::BeginPlay();
 	Level = bOn ? 1 : 0;
-	const bool bNearest = Kind == EAlUse::LightSwitch && Circuit.IsNone(); // a lamp's own switch
+	const bool bNearest = (Kind == EAlUse::LightSwitch || Kind == EAlUse::Projector) && Circuit.IsNone(); // a lamp's own switch
 	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
 	{
 		ULightComponent* Light = It->FindComponentByClass<ULightComponent>();
@@ -63,11 +63,16 @@ void AAlUse::Use(const FVector& Hand)
 void AAlUse::Glow(float Amount)
 {
 	for (const FLamp& Lamp : Lamps) if (Lamp.Light.IsValid()) Lamp.Light->SetIntensity(Lamp.Full * Amount);
+	static TWeakObjectPtr<UMaterialParameterCollection> World;
+	if (!World.IsValid()) World = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Afterlight/World/MPC_World.MPC_World"));
+	if ((Kind == EAlUse::LightSwitch || Kind == EAlUse::Projector) && Circuit.IsNone() && World.IsValid() && Lamps.Num() && Lamps[0].Light.IsValid())
+	{
+		const FVector At = Lamps[0].Light->GetComponentLocation() / 100;
+		UKismetMaterialLibrary::SetVectorParameterValue(this, World.Get(), Kind == EAlUse::Projector ? TEXT("Unlit2") : TEXT("Unlit"), FLinearColor(At.X, At.Z, At.Y, Amount > .4f ? 0 : .35f));
+	}
 	const bool bCover = Kind == EAlUse::Cover;
 	static const TMap<FName, FName> Powers = { { TEXT("second"), TEXT("PowerSecond") }, { TEXT("theatre"), TEXT("PowerTheatre") }, { TEXT("marees"), TEXT("PowerMarees") }, { TEXT("nocturne"), TEXT("PowerNocturne") }, { TEXT("neon"), TEXT("Neon") }, { TEXT("arcade"), TEXT("Arcade") } };
 	const FName* Power = Powers.Find(Circuit);
-	static TWeakObjectPtr<UMaterialParameterCollection> World;
-	if (!World.IsValid()) World = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Afterlight/World/MPC_World.MPC_World"));
 	for (const auto& Shade : Shades) if (Shade.IsValid()) Shade->SetCustomPrimitiveDataFloat(0, 1 - Amount);
 	for (const auto& Stream : Streams) if (Stream.IsValid()) Stream->SetVisibility(Amount > .5f);
 	if (bCover && World.IsValid()) UKismetMaterialLibrary::SetScalarParameterValue(this, World.Get(), TEXT("Cover"), FMath::SmoothStep(0.f, 1.f, Amount) * .35f + Amount * .65f);
@@ -93,5 +98,6 @@ void AAlUse::Tick(float Seconds)
 		Level = Flicker <= 0 ? 1 : (FMath::PerlinNoise1D(T * 17) + FMath::PerlinNoise1D(T * 41 + 3) > .1f - (1.1f - Flicker) * .5f ? .75f : .04f);
 	}
 	else Level = FMath::FInterpTo(Level, bOn ? 1.f : 0.f, Seconds, 14.f);
-	if (FMath::Abs(Was - Level) > .002f) Glow(Level);
+	if (Flicker <= 0 && FMath::Abs(Level - (bOn ? 1 : 0)) < .02f) Level = bOn ? 1 : 0; // a tube at a fiftieth still shows
+	if (Was != Level) Glow(Level);
 }

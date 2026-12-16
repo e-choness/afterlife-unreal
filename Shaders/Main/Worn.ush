@@ -22,7 +22,7 @@ float4 texel = s.mapped ? textureGrad(Art, uv, px.Du, px.Dv) : vec4(1.);
 float3 color = texel.rgb * VColor * VColor, N = px.G;
 float rough = s.spec.r, metal = s.spec.g;
 bool tube = indoor && (kind == 32 || kind == 33), lit = tube || indoor && (kind == 18 || kind == 34);
-Glow = color * s.details.z * (indoor ? (kind == 32 ? Neon : kind == 34 ? Arcade : PowerNight) : abs(Kind - 37.) < .5 ? 0. : Power);
+Glow = color * s.details.z * (indoor ? (tube ? Neon : kind == 34 ? Arcade : PowerNight) : abs(Kind - 37.) < .5 ? 0. : Power);
 WornSurface wear = (WornSurface)0;
 // The gas burns white where the tube is seen full on.
 if (tube) Glow += luminance(Glow) * float3(.5, .62, .75) * pow(sat(dot(px.G, px.Eye)), 2.) * .9;

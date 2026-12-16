@@ -237,7 +237,7 @@ void UAlImportCommandlet::BuildLevel()
 			if (MeshName.Contains(TEXT("_cell_R_")))
 			{
 				// The cover on its drum: its shape comes from its material, which the ray-traced and distance-field scenes do not see.
-				C->SetBoundsScale(4);
+				C->SetBoundsScale(6);
 				C->SetVisibleInRayTracing(false);
 				C->bAffectDistanceFieldLighting = false;
 				C->bAffectDynamicIndirectLighting = false;
@@ -251,6 +251,20 @@ void UAlImportCommandlet::BuildLevel()
 			}
 			A->Tags.Add(FName(Name / Part));
 			if (D->HasTypedField<EJson::Boolean>(TEXT("stream")) && D->GetBoolField(TEXT("stream"))) A->Tags.Add(FName(TEXT("stream:") + Part));
+			if (MeshName.EndsWith(TEXT("_cell_R_32")))
+			{
+				// The web version's slats reach halfway along the basin. A second length behind them reaches the drum.
+				const float Long = 1077.7f;
+				AStaticMeshActor* More = B.Spawn<AStaticMeshActor>(FTransform(Place(Origin.X, Origin.Y, Origin.Z) - FVector(0, Long, 0)), MeshName + TEXT("_more"), Name / Part);
+				UStaticMeshComponent* M = More->GetStaticMeshComponent();
+				M->SetStaticMesh(Mesh);
+				M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				M->SetBoundsScale(6);
+				M->SetVisibleInRayTracing(false);
+				M->bAffectDistanceFieldLighting = false;
+				M->bAffectDynamicIndirectLighting = false;
+				More->Tags = A->Tags;
+			}
 			++Pieces;
 		}
 		for (const TSharedPtr<FJsonValue>& V : Json->GetArrayField(TEXT("solids")))
@@ -297,7 +311,7 @@ void UAlImportCommandlet::BuildLevel()
 			ULocalLightComponent* L = B.Lamp(Place(At.X, At.Y, At.Z), G.Light, FMath::Clamp(G.Size * 25, 1., 30.), 0, FVector::ForwardVector, 0, Name / G.Part, FString::Printf(TEXT("Lamp %s"), *G.Part));
 			if (!L) continue;
 			++Lamps;
-			if (G.Part == TEXT("hall5") && At.X > 17.2 && At.X < 19.4 && At.Y > 1.7) L->GetOwner()->Tags.Add(TEXT("neon")); // the sign's own light
+			if (G.Part == TEXT("tubes") || (G.Part == TEXT("hall5") && At.X > 17.2 && At.X < 19.4 && At.Y > 1.7)) L->GetOwner()->Tags.Add(TEXT("neon")); // the sign's own light
 		}
 		UE_LOG(LogAlImport, Display, TEXT("%s placed"), Section);
 	}
@@ -332,8 +346,18 @@ void UAlImportCommandlet::BuildLevel()
 			const FVector Axis = Turn(FVector(At(8), At(9), At(10))).GetSafeNormal();
 			// Globes and wall brackets throw light all round; hoods and the projector throw it one way.
 			const double Cone = Kind == 7 ? 9 : Kind == 1 ? 60 : Kind == 6 ? 74 : 0;
-			Lamps += B.Lamp(Place(At(0), At(1), At(2)) + Axis * 6, FLinearColor(At(4), At(5), At(6)) * 2.f, At(3) * 25, 0, Axis, Cone, TEXT("theatre"), FString::Printf(TEXT("Fixture %d"), Kind)) != nullptr;
+			ULocalLightComponent* L = B.Lamp(Place(At(0), At(1), At(2)) + Axis * 6, FLinearColor(At(4), At(5), At(6)) * 2.f, At(3) * 25, 0, Axis, Cone, TEXT("theatre"), FString::Printf(TEXT("Fixture %d"), Kind));
+			if (!L) continue;
+			++Lamps;
+			if (Kind == 7) L->GetOwner()->Tags[1] = TEXT("projector"); // it has its own switch
 		}
+	}
+
+	// A stage lamp left on its trunk in the foyer; it still works.
+	if (ULocalLightComponent* L = B.Lamp(Place(4.16, -1.75, -111.32), FLinearColor(110, 78, 42), 8, 0, Turn(FVector(-.55, .07, -.83)).GetSafeNormal(), 28, TEXT("theatre"), TEXT("Stage lamp")))
+	{
+		L->GetOwner()->Tags[1] = TEXT("stage");
+		++Lamps;
 	}
 
 	// Daylight that comes to the cinema through its tank: down from the surface, and out through the great window.
@@ -363,7 +387,8 @@ void UAlImportCommandlet::BuildLevel()
 		{ EAlUse::LightSwitch, -.92, 1.2, -49.17, TEXT("second/changing"), true, 24, nullptr },
 		{ EAlUse::Shower, -4.24, 1.15, -52.12, TEXT("stream:showers"), true, 34, nullptr },
 		{ EAlUse::LightSwitch, 3.11, -1.02, -107.36, nullptr, true, 26, nullptr },
-		{ EAlUse::Projector, 4.36, -1.72, -111., nullptr, true, 34, nullptr },
+		{ EAlUse::LightSwitch, 4.36, -1.72, -111., TEXT("stage"), false, 34, nullptr },
+		{ EAlUse::Projector, -1.27, -.97, -118.3, nullptr, true, 30, nullptr },
 		{ EAlUse::Bell, 5.66, -1.95, -115.74, nullptr, true, 24, nullptr },
 		{ EAlUse::LightSwitch, .396, -4.2, -154.93, TEXT("theatre"), true, 22, nullptr },
 		{ EAlUse::Cover, -8.6, .7, -154.1, nullptr, false, 45, nullptr },

@@ -26,7 +26,7 @@ else
 		float t = View.GameTime; float2 q = vec2(px.St.x, px.St.y - t * 2.6);
 		float4 spray = textureGrad(Noise, q * vec2(2.31, .513), px.Du * 2.31, px.Dv * .513), ripple = textureGrad(Noise, q * vec2(6.245, 1.39) + .119 * spray.gb, px.Du * 6.2, px.Dv * 1.39);
 		float breaker = smoothstep(.35, .764, .64 * spray.a + .36 * ripple.g);
-		N = normalize(px.G + .6 * vec3(spray.gr - .5, ripple.a - .5)); color = lerp(vec3(.05, .09, .1), vec3(.8, .86, .86), breaker); alpha = saturate(.16 + .55 * breaker + edge * .3); rough = .08;
+		N = normalize(px.G + .6 * vec3(spray.gr - .5, ripple.a - .5)); color = lerp(vec3(.3, .37, .39), vec3(.82, .88, .88), breaker); alpha = saturate(.2 + .62 * breaker + edge * .45); rough = .08;
 	}
 	else if (kind == 7 || kind == 8 || kind == 20 || kind == 23)
 	{
