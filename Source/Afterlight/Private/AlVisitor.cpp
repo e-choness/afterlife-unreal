@@ -322,6 +322,7 @@ void AAlVisitor::Tick(float Seconds)
 void AAlVisitor::Walk(float Seconds)
 {
 	UCharacterMovementComponent* M = GetCharacterMovement();
+	M->BrakingFrictionFactor = 2;
 	if (bLow && !bIsCrouched) Crouch();
 	else if (!bLow && bIsCrouched) UnCrouch();
 	const float Size = float(Wish.Size()), Ahead = Size > 0 ? float(Wish.Y) / Size : 0;
@@ -422,6 +423,9 @@ void AAlVisitor::Swim(float Seconds)
 		const double D = (At.Y - Pool->Plan.Max.Y) / 100 + .6 - B.Crest;
 		if (FMath::Abs(D) < 2.2) V.Y += B.Direction * B.Height * 620 * Seconds;
 	}
+	// The water's resistance is in the numbers above: no braking on top of it.
+	M->BrakingFrictionFactor = 0;
+	M->BrakingDecelerationFlying = 0;
 	M->Velocity = V;
 	M->MaxFlySpeed = 400;
 	Speed = float(V.Size2D()) / 100;
