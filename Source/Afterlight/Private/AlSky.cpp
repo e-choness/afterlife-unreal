@@ -125,7 +125,7 @@ AAlSky::AAlSky()
 	Storm.Sun = FLinearColor(2.82f, 1.483f, .762f);
 	Storm.Flare = .5f;
 	Storm.FogDensity = .026f;
-	Storm.SkyLight = 5;
+	Storm.SkyLight = 4;
 	Storm.Bounce = 2.5f;
 	Storm.Air = .6f;
 	Storm.Storm = 1;

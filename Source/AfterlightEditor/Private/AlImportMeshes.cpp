@@ -88,11 +88,19 @@ void UAlImportCommandlet::ImportMeshes(const FString& Section, bool bOnlySolids)
 	const bool bOnlyMoving = FParse::Param(FCommandLine::Get(), TEXT("moving"));
 	FString Named;
 	FParse::Value(FCommandLine::Get(), TEXT("named="), Named);
+	// Lumen's rays do not see the holes between leaves and take each card for a board, so a tree would be a box without light.
+	// Leaves stay out of them; the sun's shadow maps and the screen's own rays still have them.
+	TSet<int32> Cut;
+	// Not so in the two old baths, whose trees stand outside and keep the garden's sun off their windows.
+	if (Section != TEXT("hall") && Section != TEXT("second")) for (const TSharedPtr<FJsonValue>& M : Json->GetArrayField(TEXT("materials")))
+		if (M->AsObject()->GetNumberField(TEXT("cut")) > 0) Cut.Add(M->AsObject()->GetIntegerField(TEXT("id")));
+	const bool bOnlyCut = FParse::Param(FCommandLine::Get(), TEXT("cut"));
 	for (const TSharedPtr<FJsonValue>& Value : Json->GetArrayField(TEXT("meshes")))
 	{
 		if (!Named.IsEmpty() && !Value->AsObject()->GetStringField(TEXT("name")).Contains(Named)) continue;
 		if (bOnlySolids || (bOnlyMoving && Value->AsObject()->GetIntegerField(TEXT("row")) == 0 && !Value->AsObject()->GetBoolField(TEXT("translucent")))) continue;
 		const TSharedPtr<FJsonObject> D = Value->AsObject();
+		if (bOnlyCut && !D->GetArrayField(TEXT("sections")).ContainsByPredicate([&](const TSharedPtr<FJsonValue>& S) { return Cut.Contains(int32(S->AsArray()[0]->AsNumber())); })) continue;
 		const int32 NumVerts = D->GetIntegerField(TEXT("verts")), NumIndices = D->GetIntegerField(TEXT("indices"));
 		TArray<FWebVertex> V;
 		V.SetNumUninitialized(NumVerts);
@@ -152,8 +160,10 @@ void UAlImportCommandlet::ImportMeshes(const FString& Section, bool bOnlySolids)
 			Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, Slot, Slot));
 			// Lumen's cards take in only the triangles of listed sections.
 			const int32 Index = Mesh->GetStaticMaterials().Num() - 1;
-			Mesh->GetSectionInfoMap().Set(0, Index, FMeshSectionInfo(Index));
-			Mesh->GetOriginalSectionInfoMap().Set(0, Index, FMeshSectionInfo(Index));
+			FMeshSectionInfo Info(Index);
+			Info.bVisibleInRayTracing = !Cut.Contains(Id);
+			Mesh->GetSectionInfoMap().Set(0, Index, Info);
+			Mesh->GetOriginalSectionInfoMap().Set(0, Index, Info);
 			for (int32 T = Start; T < Start + Num; T += 3)
 			{
 				if (I[T] == I[T + 1] || I[T + 1] == I[T + 2] || I[T] == I[T + 2]) continue;

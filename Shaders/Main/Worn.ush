@@ -38,7 +38,7 @@ if (!indoor && Rain > 0.)
 	s.Wet(px, kind, Rain, any(abs(at - .5) > .499) ? 1. : sky * .25, wear, color, rough, N);
 }
 if (indoor && (kind == 3 || kind == 4) && px.World.y > -.025 && px.World.y < .012 && px.G.y > .94 && px.World.z < 16.61 && px.World.x > -15.68 && px.World.x < 10.68) s.Deck(px, wear, color, rough, N);
-Normal = AL_NORMAL(N, Moved); Rough = clamp(rough, .05, 1.); Metal = saturate(metal); Occ = 1. - .39 * saturate(wear.cavity);
+Normal = AL_NORMAL(N, Moved); Rough = clamp(rough, .05, 1.); Metal = saturate(metal); Occ = (1. - .39 * saturate(wear.cavity)) * (kind == 17 ? .5 : 1.); // leaves do not shade each other in Lumen's rays (AlImportMeshes.cpp)
 Spec = saturate((kind == 10 || kind == 11 || kind == 33 ? .024 : .04) / .08);
 Mask = Cut > 0. ? step(Cut, texel.a) : 1.; Under = color * (kind == 17 ? vec3(.9, 1.1, .55) : vec3(.35));
 return color;

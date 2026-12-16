@@ -1,6 +1,7 @@
 #include "AlRooms.h"
 
 #include "Engine/World.h"
+#include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 
@@ -75,6 +76,19 @@ void UAlRooms::Tick(float Seconds)
 		const bool bShow = Shows(Name, Eye, Areas);
 		if (bShow == Part.bShown) continue;
 		Part.bShown = bShow;
-		for (const TWeakObjectPtr<AActor>& Piece : Part.Pieces) if (Piece.IsValid()) Piece->SetActorHiddenInGame(!bShow);
+		for (const TWeakObjectPtr<AActor>& Piece : Part.Pieces)
+		{
+			if (!Piece.IsValid()) continue;
+			// The halls overlap in space: one that is hidden must not stand in the light of the one that is shown.
+			Piece->ForEachComponent<UStaticMeshComponent>(false, [bShow, &Part](UStaticMeshComponent* C)
+			{
+				if (bShow ? !Part.Lit.Contains(C) : !C->bAffectDynamicIndirectLighting) return; // some never are part of it
+				if (!bShow) Part.Lit.Add(C);
+				C->bAffectDynamicIndirectLighting = C->bAffectDistanceFieldLighting = bShow;
+				C->SetVisibleInRayTracing(bShow);
+				C->MarkRenderStateDirty();
+			});
+			Piece->SetActorHiddenInGame(!bShow);
+		}
 	}
 }

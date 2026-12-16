@@ -26,7 +26,7 @@ public:
 private:
 	static int32 Neighbours(const FVector& P, int32 Before);
 	static bool Shows(FName Part, const FVector& P, int32 Areas);
-	struct FPart { TArray<TWeakObjectPtr<AActor>> Pieces; bool bShown = true; };
+	struct FPart { TArray<TWeakObjectPtr<AActor>> Pieces; TSet<TWeakObjectPtr<class UStaticMeshComponent>> Lit; bool bShown = true; };
 	TMap<FName, FPart> Parts;
 	int32 Areas = 0;
 };
