@@ -22,10 +22,12 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
   // Where lamps shine: their sockets, shades and housings stand around the light that replaces them and must not shade it.
   const NEAR = .16, shining = new Set(), slot = (x, y, z) => `${Math.floor(x / NEAR)}_${Math.floor(y / NEAR)}_${Math.floor(z / NEAR)}`;
   const shine = (x, y, z, reach = 1) => { for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) for (let k = -reach; k <= reach; k++) shining.add(slot(x + i * NEAR, y + j * NEAR, z + k * NEAR)); };
+  // The gallery keeps three flags a vertex, every other section four.
+  const four = (f, a) => { if (!f || a.item === 4) return f; const o = new Uint8Array(a.count * 4); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.item; k++) o[i * 4 + k] = f[i * a.item + k]; return o; };
   for (const b of L) {
     if (b.missing || !b.attributes?.flags || !b.attributes.position || b.transparent) continue;
     const buf = fs.readFileSync(`${SRC}/${section}/${String(b.i).padStart(3, '0')}.bin`), ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-    const f = new Uint8Array(ab, b.attributes.flags.offset, b.attributes.flags.count * 4), p = new Float32Array(ab, b.attributes.position.offset, b.attributes.position.count * 3);
+    const f = four(new Uint8Array(ab, b.attributes.flags.offset, b.attributes.flags.count * b.attributes.flags.item), b.attributes.flags), p = new Float32Array(ab, b.attributes.position.offset, b.attributes.position.count * 3);
     for (let i = 0; i < b.attributes.position.count; i++) if (f[i * 4 + 1] > 0 && !mover(section, f[i * 4])) shine(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
   }
   if (section === 'theatre') { const F = JSON.parse(fs.readFileSync(`${SRC}/uniforms.json`)).theatre.fixture; for (let i = 0; i + 11 < F.length; i += 12) shine(F[i], F[i + 1], F[i + 2], 2); }
@@ -33,12 +35,12 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
   if (hall) L.sort((a, c) => (a.material?.name === 'linkEnvelope') - (c.material?.name === 'linkEnvelope'));
   for (const b of L) {
     if (b.missing || hall && b.material.name === 'blackwater') continue;
-    if (section === 'gallery') { if ([44, 49, 50].includes(b.i)) continue; /* empty: the page fills them while it runs */ b.map = b.uniforms.surface?.name || b.uniforms.art?.name || null; b.normalMap ||= b.uniforms.normalMap?.name || null; b.cut = b.uniforms.alphaCut || 0; }
+    if (section === 'gallery') { if ([44, 49, 50].includes(b.i)) continue; /* empty: the page fills them while it runs */ b.map = b.uniforms.surface?.name || b.uniforms.art?.name || null; b.normalMap ||= b.uniforms.normalMap?.name || null; b.cut = b.uniforms.alphaCut || (/ivy/.test(b.map || '') ? .45 : 0); }
     const buf = fs.readFileSync(`${SRC}/${section}/${String(b.i).padStart(3, '0')}.bin`); const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
     const T = { Float32Array, Int8Array, Int16Array, Uint16Array, Uint8Array, Uint32Array }; const at = n => { const a = b.attributes[n]; return a && new T[a.type](ab, a.offset, a.count * a.item); };
     const n = b.attributes.position.count, P = at('position'), N = at('normal'), UV = at('uv');
     const idx = b.index ? new T[b.index.type](ab, b.index.offset, b.index.count) : Uint32Array.from({ length: n }, (_, i) => i);
-    const tint = at('tint'), fin = at('finish'), flg = at('flags'), ext = at('extent'), col = at('color'), lit = at('lightData'), mar = at('margins');
+    const tint = at('tint'), fin = at('finish'), flg = four(at('flags'), b.attributes.flags), ext = at('extent'), col = at('color'), lit = at('lightData'), mar = at('margins');
     // Weld equal positions, then join through triangles: one root per physical piece.
     const par = new Int32Array(n); for (let i = 0; i < n; i++) par[i] = i;
     const find = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; }; const join = (a, c) => { a = find(a); c = find(c); if (a !== c) par[Math.max(a, c)] = Math.min(a, c); };
@@ -58,6 +60,8 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
     const translucent = kind => hall ? b.material.transparent : b.transparent || kind === 19 || kind === 31;
     for (let t = 0; t < idx.length; t += 3) {
       const a = idx[t], r = find(a); let kind = fin ? fin[a * 4 + 2] : 0; const row = flg ? mover(section, flg[a * 4]) : 0; // a row of the web build's table of moving things
+      // Ivy from the yard does not grow through the walls of the passage.
+      if (hall && b.sector === 'yard' && /leaf|ivy/i.test(b.material.name)) { const inside = i => P[i * 3] > -4.6 && P[i * 3] < -1.2 && P[i * 3 + 1] < 3.2 && P[i * 3 + 2] > -42.2 && P[i * 3 + 2] < -31.3; if (inside(a) || inside(idx[t + 1]) || inside(idx[t + 2])) continue; }
       const ex = hi[r * 3] - lo[r * 3], ey = hi[r * 3 + 1] - lo[r * 3 + 1], ez = hi[r * 3 + 2] - lo[r * 3 + 2], big = Math.max(ex, ey, ez);
       let cx, cy, cz; if (big <= CELL) { cx = (lo[r * 3] + hi[r * 3]) / 2; cy = (lo[r * 3 + 1] + hi[r * 3 + 1]) / 2; cz = (lo[r * 3 + 2] + hi[r * 3 + 2]) / 2; } else { const c = idx[t + 1], d = idx[t + 2]; cx = (P[a * 3] + P[c * 3] + P[d * 3]) / 3; cy = (P[a * 3 + 1] + P[c * 3 + 1] + P[d * 3 + 1]) / 3; cz = (P[a * 3 + 2] + P[c * 3 + 2] + P[d * 3 + 2]) / 3; }
       const glassy = translucent(kind), m = hallMat || matOf(kind); m.tris++;

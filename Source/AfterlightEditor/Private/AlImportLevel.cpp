@@ -337,9 +337,9 @@ void UAlImportCommandlet::BuildLevel()
 	}
 
 	// Daylight that comes to the cinema through its tank: down from the surface, and out through the great window.
-	auto Sheet = [&](const FVector& At, const FVector& Axis, double Wide, double High, FLinearColor Candela, const TCHAR* Label)
+	auto Sheet = [&](const FVector& At, const FVector& Axis, double Wide, double High, FLinearColor Candela, const TCHAR* Label, const TCHAR* Area = TEXT("theatre"))
 	{
-		ARectLight* A = B.Spawn<ARectLight>(FTransform(Axis.Rotation(), At), Label, TEXT("theatre/Lights"));
+		ARectLight* A = B.Spawn<ARectLight>(FTransform(Axis.Rotation(), At), Label, FString(Area) / TEXT("Lights"));
 		URectLightComponent* L = A->RectLightComponent;
 		L->SetMobility(EComponentMobility::Movable);
 		L->SetIntensityUnits(ELightUnits::Candelas);
@@ -349,11 +349,13 @@ void UAlImportCommandlet::BuildLevel()
 		L->SetSourceHeight(High);
 		L->SetBarnDoorLength(0);
 		L->SetAttenuationRadius(2600);
-		A->Tags.Add(TEXT("theatre/lamps"));
+		A->Tags.Add(FName(FString(Area) / TEXT("lamps")));
 		++Lamps;
 	};
 	Sheet(Place(0, -.3, -144.1), FVector::DownVector, 1900, 1550, FLinearColor(48, 92, 90), TEXT("Tank surface"));
 	Sheet(Place(0, -2.4, -133.9), FVector::YAxisVector, 1560, 430, FLinearColor(1.5f, 9.f, 10.f), TEXT("Tank window"));
+	// The filter room has one high window, and little else.
+	Sheet(Place(-.5, 3.1, -31.3), FVector(0, 1, -.35).GetSafeNormal(), 190, 75, FLinearColor(2.6f, 2.5f, 2.3f), TEXT("Filter room window"), TEXT("hall"));
 
 	// What a hand can work, each where the web build drew the thing itself.
 	struct FUse { EAlUse Kind; double X, Y, Z; const TCHAR* Circuit; bool bOn; double Size; const TCHAR* Tag; };

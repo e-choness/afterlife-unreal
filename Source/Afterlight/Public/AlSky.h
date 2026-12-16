@@ -40,8 +40,8 @@ struct AFTERLIGHT_API FAlMood
 	UPROPERTY(EditAnywhere) float Maritime = 0;
 	/** The widest the lens opens, as a gain: at night it stays half shut so that neon keeps its darkness. */
 	UPROPERTY(EditAnywhere) float MaxGain = 7.8f;
-	/** How much of the picture is dim enough for the meter to look at, in percent: less where one window outshines a dark room. */
-	UPROPERTY(EditAnywhere) float Metered = 90;
+	/** The least it opens: for dark rooms that one bright window would shut it in. */
+	UPROPERTY(EditAnywhere) float MinGain = 0;
 	/** How readily walls pass light on. */
 	UPROPERTY(EditAnywhere) float Bounce = 2;
 };

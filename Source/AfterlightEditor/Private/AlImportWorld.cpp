@@ -299,7 +299,7 @@ void UAlImportCommandlet::BuildWorldAssets()
 		K.In(N, TEXT("Far"), K.Scene(PPI_SceneDepth));
 		K.In(N, TEXT("Gain"), K.Add<UMaterialExpressionEyeAdaptation>());
 		K.In(N, TEXT("ToSun"), K.Vector(TEXT("ToSun"), FLinearColor(-.8686f, -.4029f, .2885f)));
-		const TTuple<const TCHAR*, float> Values[] = { { TEXT("Body"), 1.f }, { TEXT("Distort"), .103f }, { TEXT("Fringe"), .00062f }, { TEXT("Sharp"), .95f }, { TEXT("Halo"), 1.f }, { TEXT("Grain"), .019f }, { TEXT("Maritime"), 0.f }, { TEXT("Sunny"), 1.f }, { TEXT("Open"), 1.f }, { TEXT("Widest"), 7.8f } };
+		const TTuple<const TCHAR*, float> Values[] = { { TEXT("Body"), 1.f }, { TEXT("Distort"), .103f }, { TEXT("Fringe"), .00062f }, { TEXT("Sharp"), .95f }, { TEXT("Halo"), 1.f }, { TEXT("Grain"), .019f }, { TEXT("Maritime"), 0.f }, { TEXT("Sunny"), 1.f }, { TEXT("Open"), 1.f }, { TEXT("Least"), 0.f }, { TEXT("Widest"), 7.8f } };
 		for (const auto& V : Values) K.In(N, V.Get<0>(), K.Scalar(V.Get<0>(), V.Get<1>()));
 		K.M->GetEditorOnlyData()->EmissiveColor.Connect(0, N);
 		K.Done();

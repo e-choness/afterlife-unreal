@@ -40,7 +40,7 @@ FAlMood Mix(const FAlMood& A, const FAlMood& B, float T)
 	M.Flare = FMath::Lerp(A.Flare, B.Flare, T);
 	M.Rain = FMath::Lerp(A.Rain, B.Rain, T);
 	M.Maritime = FMath::Lerp(A.Maritime, B.Maritime, T);
-	M.Metered = FMath::Lerp(A.Metered, B.Metered, T);
+	M.MinGain = FMath::Lerp(A.MinGain, B.MinGain, T);
 	M.Bounce = FMath::Lerp(A.Bounce, B.Bounce, T);
 	M.MaxGain = FMath::Lerp(A.MaxGain, B.MaxGain, T);
 	return M;
@@ -107,7 +107,7 @@ AAlSky::AAlSky()
 	Glass.Flare = 0;
 	Glass.SkyLight = .6f;
 	Glass.Bounce = 1;
-	Cellar.Metered = 72;
+	Cellar.MinGain = 6.5f;
 	Well.ToSun = FVector(-.8028, .1709, .5713);
 	Well.Sun = FLinearColor(2.92f, 1.743f, .878f);
 	Well.FogDensity = .02f;
@@ -271,13 +271,13 @@ void AAlSky::Apply(const FAlMood& Mood)
 
 	FPostProcessSettings& S = Grade->Settings;
 	S.AutoExposureBias = Exposure;
-	S.AutoExposureHighPercent = Mood.Metered;
 	S.bOverride_LumenDiffuseColorBoost = true;
 	S.LumenDiffuseColorBoost = Mood.Bounce * GBounce;
 	if (LensNow)
 	{
 		LensNow->SetScalarParameterValue(TEXT("Maritime"), Mood.Maritime);
 		LensNow->SetScalarParameterValue(TEXT("Sunny"), Mood.Flare);
+		LensNow->SetScalarParameterValue(TEXT("Least"), Mood.MinGain);
 		LensNow->SetScalarParameterValue(TEXT("Widest"), Mood.MaxGain);
 		LensNow->SetScalarParameterValue(TEXT("Body"), Bodycam);
 		LensNow->SetScalarParameterValue(TEXT("Sharp"), Sharpness);

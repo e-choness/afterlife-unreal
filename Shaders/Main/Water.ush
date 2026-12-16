@@ -6,6 +6,13 @@ float3 b = textureGrad(Noise, p * .347 - now * float2(.016, -.021), dx * .347, d
 float3 c = textureGrad(Noise, p * 1.07 + now * float2(-.05, .043), dx * 1.07, dy * 1.07).rgb - .5;
 float2 slope = Chop * (a.rg * .09 + b.gb * .085 + c.br * .05);
 slope += .16 * (AlRing(p, Ring1, now) + AlRing(p, Ring2, now) + AlRing(p, Ring3, now) + AlRing(p, Ring4, now) + AlRing(p, Ring5, now) + AlRing(p, Ring6, now) + AlRing(p, Ring7, now) + AlRing(p, Ring8, now));
+if (Outdoor > 0.)
+{
+	// Wind on open water: short steep ripples that break the sky's reflection into streaks.
+	float3 d = textureGrad(Noise, p * float2(1.9, 3.1) + now * float2(.06, .13), dx * 1.9, dy * 3.1).rgb - .5;
+	float3 e = textureGrad(Noise, p * float2(.21, .62) + now * float2(-.012, .05), dx * .21, dy * .62).rgb - .5;
+	slope += Outdoor * Chop * (d.rg * float2(.09, .14) + e.gb * float2(.07, .16));
+}
 if (Outdoor > 0. && Rain > .02) slope += AlRain(p, now, Rain * .8) * .11 * Outdoor;
 Foam = 0.; Glow = 0.;
 if (Breaker.z > .001)
@@ -22,6 +29,6 @@ if (Breaker.z > .001)
 }
 // Scum and dust along the walls of the standing pools.
 Foam = max(Foam, Scum * smoothstep(.16, .34, a.b + .5 * b.r));
-Rough = lerp(.035 + .02 * saturate(length(dx) * 8.), .75, Foam);
+Rough = lerp(.035 + .07 * Outdoor + .02 * saturate(length(dx) * 8.), .75, Foam);
 Normal = normalize(float3(-slope * lerp(1., .4, Foam), 1.));
 return lerp(float3(0., 0., 0.), float3(.62, .68, .68), Foam);

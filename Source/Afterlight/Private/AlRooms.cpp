@@ -45,7 +45,7 @@ bool UAlRooms::Shows(FName Part, const FVector& P, int32 Areas)
 	Part.ToString().Split(TEXT("/"), &Area, &Name);
 	const double X = P.X / 100, Z = P.Y / 100;
 	const int32 Here = AreaOf(P);
-	if (Area == TEXT("hall")) return (Areas & Hall) && (Name != TEXT("yard") || Here == Hall);
+	if (Area == TEXT("hall")) return (Areas & Hall) && (Name != TEXT("yard") || Z > -42);
 	if (Area == TEXT("theatre")) return (Areas & Theatre) && (Name != TEXT("outside") || Here == Theatre);
 	if (Area == TEXT("marees")) return (Areas & Marees) && (Here == Marees || (Name != TEXT("horizon") && Name != TEXT("hotel")));
 	if (Area == TEXT("nocturne")) return (Areas & Nocturne) != 0;
