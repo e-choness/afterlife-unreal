@@ -4,7 +4,8 @@ float2 uv = GetViewportUV(Parameters); uv.y = 1. - uv.y;
 float aspect = GetSceneTextureViewSize(14).x * GetSceneTextureViewSize(14).w; float now = View.RealTime;
 float2 p = uv * 2. - 1., wide = float2(aspect, 1.); float r2 = dot(p * wide, p * wide) / dot(wide, wide);
 float bend = 1. + Body * Distort * (r2 + .31 * r2 * r2 - .968); float2 st = .5 + .5 * p * bend;
-#define AL_SCENE(q) SceneTextureLookup(Parameters, ViewportUVToSceneTextureUV(saturate(float2((q).x, 1. - (q).y)), 14), 14, false).rgb
+// What replaces the tone mapper is handed a picture with its exposure already in: out with it, the gain comes below.
+#define AL_SCENE(q) (SceneTextureLookup(Parameters, ViewportUVToSceneTextureUV(saturate(float2((q).x, 1. - (q).y)), 14), 14, false).rgb * View.OneOverPreExposure)
 float2 px = GetSceneTextureViewSize(14).zw, drift = p * r2 * r2 * min(Fringe, px.x * 1.8) * Body;
 float gain = Gain;
 float3 c = AL_SCENE(st);
@@ -12,7 +13,7 @@ float3 around = .25 * (AL_SCENE(st + float2(px.x, 0.)) + AL_SCENE(st - float2(px
 c.r = lerp(c.r, AL_SCENE(st + drift).r, .67); c.b = lerp(c.b, AL_SCENE(st - drift).b, .72);
 c += clamp((c - around) * Sharp, -c * .20, c * .29);
 // Unreal's bloom takes the place of the five blurred copies.
-float3 glow = SceneTextureLookup(Parameters, ViewportUVToSceneTextureUV(saturate(float2(st.x, 1. - st.y)), 16), 16, false).rgb;
+float3 glow = SceneTextureLookup(Parameters, ViewportUVToSceneTextureUV(saturate(float2(st.x, 1. - st.y)), 16), 16, false).rgb * View.OneOverPreExposure;
 c += glow * Halo;
 {
 	// The sun in the lens.

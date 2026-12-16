@@ -11,7 +11,30 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "SceneManagement.h"
+#include "SceneView.h"
+#include "SceneViewExtension.h"
 #include "UnrealClient.h"
+
+namespace
+{
+float GGain = 0, GScene = 0;
+/** Reads how far the lens has opened, to set beside the web version's. */
+class FAlMeter : public FSceneViewExtensionBase
+{
+public:
+	FAlMeter(const FAutoRegister& R) : FSceneViewExtensionBase(R) {}
+	virtual void SetupViewFamily(FSceneViewFamily&) override {}
+	virtual void BeginRenderViewFamily(FSceneViewFamily&) override {}
+	virtual void SetupView(FSceneViewFamily&, FSceneView& View) override
+	{
+		if (!View.State) return;
+		GGain = View.State->GetLastEyeAdaptationExposure();
+		GScene = View.State->GetLastAverageSceneLuminance();
+	}
+};
+TSharedPtr<FAlMeter, ESPMode::ThreadSafe> Meter;
+}
 
 bool UAlTour::ShouldCreateSubsystem(UObject* Outer) const
 {
@@ -23,6 +46,7 @@ bool UAlTour::ShouldCreateSubsystem(UObject* Outer) const
 void UAlTour::OnWorldBeginPlay(UWorld& World)
 {
 	Super::OnWorldBeginPlay(World);
+	Meter = FSceneViewExtensions::NewExtension<FAlMeter>();
 	FString List;
 	FParse::Value(FCommandLine::Get(), TEXT("altour="), List, false);
 	FParse::Value(FCommandLine::Get(), TEXT("alwait="), Wait);
@@ -45,6 +69,7 @@ void UAlTour::Next()
 	Left = Wait;
 	if (!Stops.IsValidIndex(Index))
 	{
+		Meter.Reset();
 		UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, true);
 		return;
 	}
@@ -63,7 +88,7 @@ void UAlTour::Tick(float Seconds)
 	{
 		const FString File = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Tour") / Stops[Index].ToString() + TEXT(".png"));
 		FScreenshotRequest::RequestScreenshot(File, false, false);
-		UE_LOG(LogTemp, Display, TEXT("AlTour: %s"), *File);
+		UE_LOG(LogTemp, Display, TEXT("AlTour: %s, gain %.3f, scene %.4f"), *File, GGain, GScene);
 		bShot = true;
 		Left = .6f;
 		// Console commands for a look behind the picture: -alexec=ShowFlag.Lighting:0|r.Fog:0

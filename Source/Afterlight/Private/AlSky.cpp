@@ -126,8 +126,8 @@ void AAlSky::OnConstruction(const FTransform& Transform)
 	S.bOverride_AutoExposureMethod = true;
 	S.AutoExposureMethod = AEM_Histogram;
 	S.bOverride_AutoExposureMinBrightness = S.bOverride_AutoExposureMaxBrightness = true;
-	S.AutoExposureMinBrightness = -8;
-	S.AutoExposureMaxBrightness = 8;
+	S.AutoExposureMinBrightness = .006f; // luminances
+	S.AutoExposureMaxBrightness = 64;
 	S.bOverride_AutoExposureLowPercent = S.bOverride_AutoExposureHighPercent = true;
 	S.AutoExposureLowPercent = 20;
 	S.AutoExposureHighPercent = 96;
@@ -248,7 +248,7 @@ void AAlSky::Apply(const FAlMood& Mood)
 	FPostProcessSettings& S = Grade->Settings;
 	S.AutoExposureBias = Exposure;
 	// The gain stays below MaxGain: no metering of anything darker than that answers to.
-	S.AutoExposureMinBrightness = FMath::Log2(.18f / FMath::Max(.1f, Mood.MaxGain)) + 3 - 1.5f;
+	S.AutoExposureMinBrightness = .065f / FMath::Max(.1f, Mood.MaxGain);
 	if (LensNow)
 	{
 		LensNow->SetScalarParameterValue(TEXT("Maritime"), Mood.Maritime);

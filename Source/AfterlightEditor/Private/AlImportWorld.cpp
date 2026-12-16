@@ -313,8 +313,8 @@ void UAlImportCommandlet::BuildWorldAssets()
 			const float L = FMath::Pow(2.f, Ev);
 			const float Power = .62f + .29f * (1 - FMath::SmoothStep(.017f, .068f, L));
 			const float Gain = FMath::Clamp(FMath::Pow(.104f / L, Power), .385f, 7.8f);
-			// Unreal looks it up by EV100, three stops above the luminance's logarithm.
-			Iris->FloatCurve.AddKey(Ev + 3, FMath::Log2(Gain * L / .18f));
+			// Unreal looks it up by EV100: log2(luminance / .18).
+			Iris->FloatCurve.AddKey(Ev + 2.474f, FMath::Log2(Gain * L / .18f));
 		}
 		Save(Iris);
 	}
