@@ -1,0 +1,18 @@
+// Afterlight: WaveWorks' "add disturbances" pass (LocalWaves_AddDisturbances) for any number of cells at once. The
+// library carries 128 cells a dispatch in its constants; here they come in one buffer, each cell at most once.
+#include "/Engine/Public/Platform.ush"
+
+StructuredBuffer<uint4> Cells; // x: index in the simulation data, z: vertical displacement, w: velocity potential (float bits)
+RWStructuredBuffer<float4> g_simulationData;
+uint Count;
+
+[numthreads(64, 1, 1)]
+void MainCS(uint3 Id : SV_DispatchThreadID)
+{
+	if (Id.x >= Count) return;
+	uint4 Cell = Cells[Id.x];
+	float4 Data = g_simulationData[Cell.x];
+	Data.x += asfloat(Cell.z);
+	Data.z += asfloat(Cell.w);
+	g_simulationData[Cell.x] = Data;
+}

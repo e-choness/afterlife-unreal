@@ -25,6 +25,7 @@ A gamepad works too.
 - Lumen with hardware ray tracing replaces the page's baked light; MegaLights and virtual shadow maps carry its lamps; volumetric fog makes the shafts.
 - Nanite draws the halls. The page's own surface functions (tiles, rust, leaks, dirt) were ported to HLSL: `Shaders/Ported`.
 - Single Layer Water for the pools, with the page's breaking wave; physics for everything that floats.
+- NVIDIA WaveWorks' local waves run in the pool the visitor is at, on the GPU through Unreal's render graph: what swims, wades, floats, falls, pours or rains on the water makes waves that spread, fold into froth and die in the gutters, and what floats rides them. `al.Waves 0` turns them off.
 - The visitor is a MetaHuman who walks, swims and climbs. Their feet, arms and shadow are seen from within.
 
 ## New here
@@ -58,5 +59,7 @@ After a change to a shader, run `import.ps1 -Steps masters,world,level` again.
 Caches and temporary files stay in `.cache`, never on C:.
 
 ## Licences
+
+The water's waves are NVIDIA WaveWorks 2.2, under the MIT licence (`Source/ThirdParty/WaveWorks`); `node tools/convert/waveworks.js` makes `Shaders/WaveWorks` from its shaders.
 
 The menu's typeface is Cormorant Garamond, under the SIL Open Font License (`Content/Interface/Fonts/OFL-CormorantGaramond.txt`). Its brushes are painted by `tools/ui.py`.

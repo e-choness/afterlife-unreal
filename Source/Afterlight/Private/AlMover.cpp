@@ -1,6 +1,7 @@
 #include "AlMover.h"
 
 #include "AlPool.h"
+#include "AlWaves.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -112,6 +113,14 @@ void AAlMover::Float(float Seconds)
 	if (!Wet) { Wetness = 0; return; }
 	if (Wetness <= 0 && Body->GetPhysicsLinearVelocity().Z < -60) const_cast<AAlPool*>(Pool)->Disturb(Centre, FMath::Clamp(float(-Body->GetPhysicsLinearVelocity().Z) / 300, .3f, 1.2f));
 	Wetness = 1;
+	if (UAlWaves* Waves = GetWorld()->GetSubsystem<UAlWaves>(); Waves && Waves->Active() == Pool)
+	{
+		Waves->Wake(FVector(Centre.X, Centre.Y, Pool->Top), Body->GetPhysicsLinearVelocity(), float(FMath::Max(Half.X, Half.Y)) * .8f, Seconds);
+		// The waves' slope carries it downhill.
+		const double E = FMath::Max(Half.X, Half.Y) * .6;
+		const FVector2D Slope((Pool->HeightAt(Centre + FVector(E, 0, 0)) - Pool->HeightAt(Centre - FVector(E, 0, 0))) / (2 * E), (Pool->HeightAt(Centre + FVector(0, E, 0)) - Pool->HeightAt(Centre - FVector(0, E, 0))) / (2 * E));
+		Body->AddForce(FVector(-Slope * 980 * .6, 0), NAME_None, true);
+	}
 	Body->AddTorqueInRadians(-Body->GetPhysicsAngularVelocityInRadians() * Mass * Half.SizeSquared2D() * .5f);
 	// Slow eddies keep the whole surface wandering.
 	const double Time = GetWorld()->GetTimeSeconds();

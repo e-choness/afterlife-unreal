@@ -5,6 +5,7 @@
 
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
+class UTexture;
 
 /** A body of water with straight sides: what swims, floats and splashes asks it where the surface is. */
 UCLASS()
@@ -39,6 +40,8 @@ public:
 	/** Told of every blow to the water: the spray listens. */
 	DECLARE_MULTICAST_DELEGATE_TwoParams(FOnDisturb, const FVector& /*On the surface*/, float /*Strength*/);
 	static FOnDisturb OnDisturb;
+	/** The waves of the simulation (UAlWaves) on this water, or none: the domain's centre and side in metres, and whether it is on. */
+	void ShowWaves(UTexture* Ripples, UTexture* Slopes, const FLinearColor& Domain);
 	virtual void BeginPlay() override;
 	virtual void Tick(float Seconds) override;
 

@@ -1,0 +1,16 @@
+// Afterlight: the height of the water on a coarse grid over the simulation domain, for what floats and swims, read
+// back on the CPU a few frames later. Each sample is the mip that averages the texels it covers.
+#include "/Engine/Public/Platform.ush"
+
+Texture2D<float4> Displacements;
+SamplerState Bilinear;
+RWStructuredBuffer<float> Heights;
+uint Size;
+float Mip;
+
+[numthreads(8, 8, 1)]
+void MainCS(uint3 Id : SV_DispatchThreadID)
+{
+	if (any(Id.xy >= Size)) return;
+	Heights[Id.y * Size + Id.x] = Displacements.SampleLevel(Bilinear, (float2(Id.xy) + .5) / Size, Mip).z;
+}

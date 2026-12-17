@@ -1,5 +1,7 @@
 #include "AlPool.h"
 
+#include "AlWaves.h"
+
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -63,14 +65,16 @@ void AAlPool::Tick(float Seconds)
 
 float AAlPool::HeightAt(const FVector& P) const
 {
+	const UAlWaves* Waves = GetWorld()->GetSubsystem<UAlWaves>();
+	const float Local = Waves ? Waves->HeightAt(this, P) : 0.f;
+	if (!bWaves) return Top + Local;
 	const double T = GetWorld()->GetTimeSeconds();
-	if (!bWaves) return Top + .5f * float(FMath::Sin(P.X * .011 + T * 1.3) + FMath::Sin(P.Y * .017 - T * 1.1));
 	// The same shape the water material gives the mesh (Shaders/AfterlightWater.ush).
 	const FAlBreaker B = FAlBreaker::At(T);
 	const double Z = (P.Y - Plan.Max.Y) / 100 + .6, X = P.X / 100;
 	const double D = (Z - B.Crest - .35 * FMath::Sin(X * .49 + T * .4)) * B.Direction;
 	const double Face = D > 0 ? FMath::Exp(-D * D * 1.45) : FMath::Exp(-D * D * .13);
-	return Top + float(100 * B.Height * .95 * Face) + float(1.1 * (FMath::Sin(X * 1.63 - T * 1.67) + .45 * FMath::Sin(X * 3.78 + T * .79)));
+	return Top + Local + float(100 * B.Height * .95 * Face) + float(1.1 * (FMath::Sin(X * 1.63 - T * 1.67) + .45 * FMath::Sin(X * 3.78 + T * .79)));
 }
 
 const AAlPool* AAlPool::Find(const UWorld* World, const FVector& P, double Margin)
@@ -83,9 +87,23 @@ const AAlPool* AAlPool::Find(const UWorld* World, const FVector& P, double Margi
 
 AAlPool::FOnDisturb AAlPool::OnDisturb;
 
+void AAlPool::ShowWaves(UTexture* Ripples, UTexture* Slopes, const FLinearColor& Domain)
+{
+	if (!Look) return;
+	if (Ripples) Look->SetTextureParameterValue(TEXT("Ripples"), Ripples);
+	if (Slopes) Look->SetTextureParameterValue(TEXT("Slopes"), Slopes);
+	Look->SetVectorParameterValue(TEXT("Domain"), Domain);
+}
+
 void AAlPool::Disturb(const FVector& P, float Strength)
 {
 	OnDisturb.Broadcast(FVector(P.X, P.Y, HeightAt(P)), Strength);
+	if (UAlWaves* Waves = GetWorld()->GetSubsystem<UAlWaves>(); Waves && Waves->Active() == this)
+	{
+		// A blow to the water: a crater that the simulation turns into rings, and a lip of water thrown up around it.
+		Waves->Splash(P, Strength);
+		return;
+	}
 	if (!Look) return;
 	const float T = GetWorld()->GetTimeSeconds();
 	if (Strength < .5f && T - LastRing < .12f) return;

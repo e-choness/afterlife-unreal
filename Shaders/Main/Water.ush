@@ -4,7 +4,11 @@ float2 dx = ddx(p), dy = ddy(p);
 float3 a = textureGrad(Noise, p * .113 + now * float2(.011, .007), dx * .113, dy * .113).rgb - .5;
 float3 b = textureGrad(Noise, p * .347 - now * float2(.016, -.021), dx * .347, dy * .347).rgb - .5;
 float3 c = textureGrad(Noise, p * 1.07 + now * float2(-.05, .043), dx * 1.07, dy * 1.07).rgb - .5;
-float2 slope = Chop * (a.rg * .09 + b.gb * .085 + c.br * .05);
+// Where NVIDIA WaveWorks runs (UAlWaves), its waves are the water's; the drifting noise stays only as a faint fine grain.
+float4 waves = float4(0., 0., 1., 0.); float live = 0.;
+if (Domain.w > .5) { waves = Slopes.SampleGrad(SlopesSampler, .5 + (p - Domain.xy) / Domain.z, dx / Domain.z, dy / Domain.z); live = 1.; }
+float2 slope = Chop * (a.rg * .09 * (1. - .85 * live) + b.gb * .085 * (1. - .7 * live) + c.br * .05 * (1. - .4 * live));
+slope -= 2. * waves.xy; // WaveWorks' gradients are the downhill slope
 slope += .16 * (AlRing(p, Ring1, now) + AlRing(p, Ring2, now) + AlRing(p, Ring3, now) + AlRing(p, Ring4, now) + AlRing(p, Ring5, now) + AlRing(p, Ring6, now) + AlRing(p, Ring7, now) + AlRing(p, Ring8, now));
 if (Outdoor > 0.)
 {
@@ -27,6 +31,8 @@ if (Breaker.z > .001)
 	// The low sun shines through the thin top of the wave.
 	Glow = float3(.018, .12, .115) * smoothstep(.35, .95, h + .25 * ragged) * (1. - Foam) * Through;
 }
+// Foam the simulation keeps where its waves fold over, and where they break.
+Foam = max(Foam, live * smoothstep(.15, .9, waves.w * (.55 + 1.3 * (a.b + .5 * c.r))) * .7);
 // Scum and dust along the walls of the standing pools.
 Foam = max(Foam, Scum * smoothstep(.16, .34, a.b + .5 * b.r));
 Rough = lerp(.035 + .07 * Outdoor + .02 * saturate(length(dx) * 8.), .75, Foam);

@@ -3,6 +3,7 @@
 #include "AlGait.h"
 #include "AlMover.h"
 #include "AlPool.h"
+#include "AlWaves.h"
 #include "AlScreen.h"
 #include "AlUse.h"
 #include "Camera/CameraComponent.h"
@@ -318,6 +319,13 @@ void AAlVisitor::Tick(float Seconds)
 	}
 	else Walk(Seconds);
 
+	// The body in the water pushes it about: the legs when wading, the whole body when swimming near the surface.
+	if (UAlWaves* Waves = GetWorld()->GetSubsystem<UAlWaves>(); Waves && Here && Waves->Active() == Here)
+	{
+		const double Surface = Here->HeightAt(At);
+		if (bSwims && FMath::Abs(Eye->GetComponentLocation().Z - Surface) < 70) Waves->Wake(FVector(At.X, At.Y, Surface), GetVelocity(), 34, Seconds);
+		else if (!bSwims && WaterDepth > .05f) Waves->Wake(FVector(At.X, At.Y, Surface), GetVelocity(), 20, Seconds);
+	}
 	PoseEye(Seconds);
 	Reach();
 	const bool bUnder = IsUnderwater();

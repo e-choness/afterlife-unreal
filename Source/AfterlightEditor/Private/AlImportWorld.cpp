@@ -226,11 +226,21 @@ void UAlImportCommandlet::BuildWorldAssets()
 		Map->SamplerType = SAMPLERTYPE_LinearColor;
 		K.In(N, TEXT("Noise"), Map);
 		K.In(L, TEXT("At"), Where);
+		// NVIDIA WaveWorks' local waves (UAlWaves): displacements move the surface, gradients and foam shade it.
+		for (const TCHAR* Name : { TEXT("Ripples"), TEXT("Slopes") })
+		{
+			auto* Sim = K.Add<UMaterialExpressionTextureObjectParameter>();
+			Sim->ParameterName = Name;
+			Sim->Texture = Noise; // a stand-in until the simulation runs on this water
+			Sim->SamplerType = SAMPLERTYPE_LinearColor;
+			K.In(FCString::Strcmp(Name, TEXT("Ripples")) == 0 ? L : N, Name, Sim);
+		}
 		for (auto* To : { N, L })
 		{
 			K.In(To, TEXT("Chop"), K.Scalar(TEXT("Chop"), 1));
 			K.In(To, TEXT("Breaker"), K.Vector(TEXT("Breaker"), FLinearColor(-36, 1, 0, 0)), 5);
 			K.In(To, TEXT("Origin"), K.Vector(TEXT("Origin"), FLinearColor(0, 0, 0)));
+			K.In(To, TEXT("Domain"), K.Vector(TEXT("Domain"), FLinearColor(0, 0, 1, 0)), 5);
 		}
 		K.In(N, TEXT("Outdoor"), K.Scalar(TEXT("Outdoor"), 0));
 		K.In(N, TEXT("Scum"), K.Scalar(TEXT("Scum"), 0));
@@ -449,7 +459,7 @@ void UAlImportCommandlet::BuildWorldAssets()
 		K.M->GetEditorOnlyData()->EmissiveColor.Connect(0, N);
 		K.Done();
 	}
-	Grid(TEXT("SM_Water"), 16, 16);
+	Grid(TEXT("SM_Water"), 128, 128); // fine enough for the waves of the simulation to move it
 	Grid(TEXT("SM_Waves"), 96, 240);
 	UE_LOG(LogAlImport, Display, TEXT("Water, lens and exposure built"));
 }

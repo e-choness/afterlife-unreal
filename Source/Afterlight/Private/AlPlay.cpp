@@ -1,6 +1,9 @@
 #include "AlPlay.h"
 #include "AlMover.h"
+#include "AlPool.h"
 #include "AlScreen.h"
+#include "AlWaves.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Framework/Application/SlateApplication.h"
 #include "AlUse.h"
 #include "AlVisitor.h"
@@ -114,6 +117,26 @@ void UAlPlay::Tick(float Seconds)
 	{
 		UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, W[1], TEXT("")); // Saved/BouncedWavFiles
 		Left = 1;
+	}
+	else if (W[0] == TEXT("poke"))
+	{
+		// Something falls on the water at a place on the web build's plan (x, z), this hard.
+		// "poke;ahead;1" drops it where the eye looks.
+		const bool bAhead = W.IsValidIndex(1) && W[1] == TEXT("ahead");
+		const FVector Eye = Player->PlayerCameraManager->GetCameraLocation(), Way = Player->PlayerCameraManager->GetCameraRotation().Vector();
+		for (TActorIterator<AAlPool> It(GetWorld()); It; ++It)
+		{
+			const FVector Spot = bAhead && Way.Z < -.05 ? Eye + Way * ((It->Top - Eye.Z) / Way.Z) : FVector(Number(1) * 100, Number(2) * 100, 0);
+			if (It->Plan.IsInside(FVector2D(Spot)))
+			{
+				It->Disturb(FVector(Spot.X, Spot.Y, It->Top), Number(bAhead ? 2 : 3));
+				UE_LOG(LogTemp, Display, TEXT("AlPoke: %s at %.2f %.2f"), *It->GetActorNameOrLabel(), Spot.X / 100, Spot.Y / 100);
+			}
+		}
+	}
+	else if (W[0] == TEXT("waves"))
+	{
+		if (const UAlWaves* Waves = GetWorld()->GetSubsystem<UAlWaves>()) UE_LOG(LogTemp, Display, TEXT("AlWaves: %s"), *Waves->Describe());
 	}
 	else if (W[0] == TEXT("title")) { if (AAlScreen* S = Cast<AAlScreen>(Player->GetHUD())) S->ShowTitle(); }
 	else if (W[0] == TEXT("key"))
