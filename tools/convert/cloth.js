@@ -83,5 +83,57 @@ function owners(b, P, UV, idx, ties, carriers) {
   return any ? { panel, weight } : null;
 }
 
-module.exports = { KINDS, findTies, owners };
+// Les Marées' fabric, as its vertex shader moves it: items 1 to 5 in the first flag byte (plus one) hang from a line and
+// swing by how far below it they are; pennants and canopies (kind 33) are sewn into the rigging at uv.y = 1. Each piece
+// of fabric becomes a panel of its own; small pieces (pegs' cloth, labels) join the nearest large one of their item.
+const ITEMS = {
+  1: { name: 'beachtowel', span: .984, depth: (x, y, z) => 1.146 + .411 * z - .065 - y },
+  2: { name: 'lingerie', span: .76, depth: (x, y) => { const t = (6.524 - x) / 2.587; return 2.733 - .151 * t - 1.256 * t * (1 - t) - .058 - y; } },
+  3: { name: 'lost', span: .413, depth: (x, y) => .457 - y },
+  5: { name: 'garment', span: 1.03, depth: (x, y) => 1.581 - y },
+}; // item 4 is a rubber strap held at both ends: not cloth
+const WOVEN = new Set([10, 11, 40, 45]); // kinds the shader lights as fabric (40 and 45 as 10 and 1, coated)
+
+// counter numbers the panels across a section's batches.
+function maree(b, P, UV, idx, flags, flagItem, finish, counter) {
+  const n = P.length / 3, which = new Array(n), weight = new Float32Array(n), depth = new Float32Array(n), span = new Float32Array(n);
+  let any = false;
+  for (let i = 0; i < n; i++) {
+    const kind = finish ? finish[i * 4 + 2] : 0, item = ITEMS[flags[i * flagItem] - 1];
+    if (kind === 33) { which[i] = 'pennants'; weight[i] = clamp01(1 - UV[i * 2 + 1]); any = true; }
+    else if (item && WOVEN.has(kind)) {
+      const d = item.depth(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+      which[i] = item.name; depth[i] = d; span[i] = item.span; any = true; // weighed below once its piece is known
+    }
+  }
+  if (!any) return null;
+  // Pieces: equal positions welded, then joined through triangles among the moving vertices.
+  const par = Int32Array.from({ length: n }, (_, i) => i), find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+  const join = (a, c) => { a = find(a); c = find(c); if (a !== c) par[max(a, c)] = min(a, c); };
+  const seen = new Map();
+  for (let i = 0; i < n; i++) if (which[i]) { const k = `${round(P[i * 3] * 4000)},${round(P[i * 3 + 1] * 4000)},${round(P[i * 3 + 2] * 4000)}`; if (seen.has(k)) join(i, seen.get(k)); else seen.set(k, i); }
+  for (let t = 0; t < idx.length; t += 3) { const a = idx[t], c = idx[t + 1], d = idx[t + 2]; if (which[a] && which[a] === which[c] && which[a] === which[d]) { join(a, c); join(a, d); } }
+  const pieces = new Map();
+  for (let i = 0; i < n; i++) if (which[i]) {
+    const r = find(i); let p = pieces.get(r);
+    if (!p) pieces.set(r, p = { name: which[i], count: 0, c: [0, 0, 0] });
+    p.count++; for (let k = 0; k < 3; k++) p.c[k] += P[i * 3 + k];
+  }
+  for (const p of pieces.values()) p.c = p.c.map(v => v / p.count);
+  const SMALL = 60, big = [...pieces.values()].filter(p => p.count >= SMALL).sort((a, c) => a.c[0] - c.c[0] || a.c[2] - c.c[2]);
+  for (const p of big) { const key = `${b.part}_${p.name}`; counter[key] = (counter[key] ?? -1) + 1; p.panel = key + counter[key]; }
+  for (const p of pieces.values()) if (p.count < SMALL) {
+    let best = null, bestD = .4 ** 2;
+    for (const q of big) if (q.name === p.name) { const d = (q.c[0] - p.c[0]) ** 2 + (q.c[1] - p.c[1]) ** 2 + (q.c[2] - p.c[2]) ** 2; if (d < bestD) { bestD = d; best = q; } }
+    p.panel = best ? best.panel : undefined; // a stray scrap stays where it is
+  }
+  // A woven piece swings about its own top, where its hanger or peg holds it, as far as its depth below that over its span.
+  for (let i = 0; i < n; i++) if (span[i]) { const p = pieces.get(find(i)); p.top = min(p.top ?? Infinity, depth[i]); }
+  for (let i = 0; i < n; i++) if (span[i]) { const d = depth[i] - pieces.get(find(i)).top; weight[i] = d <= .015 ? 0 : clamp01(d / span[i]); }
+  const panel = new Array(n);
+  for (let i = 0; i < n; i++) if (which[i]) { panel[i] = pieces.get(find(i)).panel; if (!panel[i]) weight[i] = 0; }
+  return { panel, weight };
+}
+
+module.exports = { KINDS, findTies, owners, maree };
 void cos;

@@ -115,11 +115,12 @@ void UAlImportCommandlet::BuildLevel()
 
 	// Light, weather, lens.
 	AAlSky* Sky = B.Spawn<AAlSky>(FTransform::Identity, TEXT("Sky"), TEXT("World"));
-	// The draught through the broken glass, across the pennant lines: the cloth reads its speed (m/s) and gusts.
+	// The sea wind, along the axis Les Marées' shader swings its towels and pennants by (+x, -z on the web's plan); the
+	// cloth reads its speed (m/s) and gusts, the hall's fabric a quarter of it, as a draught through the broken glass.
 	{
-		AWindDirectionalSource* Draught = B.Spawn<AWindDirectionalSource>(FTransform(FRotator(0, 76, 0), FVector(0, 0, 400)), TEXT("Draught"), TEXT("World"));
-		UWindDirectionalSourceComponent* const Wind = Draught->GetComponent();
-		Wind->SetSpeed(.5f);
+		AWindDirectionalSource* Sea = B.Spawn<AWindDirectionalSource>(FTransform(FRotator(0, FMath::RadiansToDegrees(FMath::Atan2(-.281799, .95947)), 0), FVector(0, 0, 400)), TEXT("Sea wind"), TEXT("World"));
+		UWindDirectionalSourceComponent* const Wind = Sea->GetComponent();
+		Wind->SetSpeed(1.2f);
 		Wind->SetStrength(.1f);
 		Wind->SetMinimumGustAmount(.1f);
 		Wind->SetMaximumGustAmount(1.f);

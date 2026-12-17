@@ -33,7 +33,7 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
   if (section === 'theatre') { const F = JSON.parse(fs.readFileSync(`${SRC}/uniforms.json`)).theatre.fixture; for (let i = 0; i + 11 < F.length; i += 12) shine(F[i], F[i + 1], F[i + 2], 2); }
   // The passage's outer shell is never seen, only felt as shadow: last, so that it takes no other material's number.
   // The hall's fabric that moves: each panel becomes a mesh of its own, which the importer makes into NeDO cloth.
-  const ties = [], carriers = [];
+  const ties = [], carriers = [], panels = {};
   if (hall) {
     const T = { Float32Array, Int8Array, Int16Array, Uint16Array, Uint8Array, Uint32Array };
     const fabric = L.filter(b => !b.missing && b.material && cloth.KINDS.has(b.material.name)).map(b => {
@@ -53,6 +53,8 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
     const n = b.attributes.position.count, P = at('position'), N = at('normal'), UV = at('uv');
     const idx = b.index ? new T[b.index.type](ab, b.index.offset, b.index.count) : Uint32Array.from({ length: n }, (_, i) => i);
     const tint = at('tint'), fin = at('finish'), flg = four(at('flags'), b.attributes.flags), ext = at('extent'), col = at('color'), lit = at('lightData'), mar = at('margins');
+    // Les Marées' towels, laundry, lost property, the stands' garments and the pennants: NeDO cloth as in the hall.
+    if (section === 'marees' && flg && UV) b.cloth = cloth.maree(b, P, UV, idx, flg, 4, fin, panels);
     // Weld equal positions, then join through triangles: one root per physical piece.
     const par = new Int32Array(n); for (let i = 0; i < n; i++) par[i] = i;
     const find = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; }; const join = (a, c) => { a = find(a); c = find(c); if (a !== c) par[Math.max(a, c)] = Math.min(a, c); };

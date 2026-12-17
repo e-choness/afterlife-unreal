@@ -21,16 +21,43 @@ using namespace AlImport;
 
 namespace
 {
-/** How far (cm) a panel's freest vertex may stray from where the web drew it, by kind. */
-float Reach(const FString& Panel)
+/** What each kind of panel is made of and how it hangs. */
+struct FFabric
 {
-	if (Panel.StartsWith(TEXT("towel"))) return 45;
-	if (Panel == TEXT("divider")) return 60;
-	if (Panel.StartsWith(TEXT("bench"))) return 20;
-	if (Panel.StartsWith(TEXT("flag"))) return 30;
-	if (Panel.StartsWith(TEXT("carrier"))) return 10;
-	if (Panel.StartsWith(TEXT("tie"))) return 8;
-	return 15; // the bin liners
+	const TCHAR* Name;  // a hall panel's name starts with it; a Marées panel (part_nameN) contains _name
+	float Reach;        // cm the freest vertex may stray from where the web drew it
+	int32 MaxVertices;  // simulated points: as many as the panel shows folds
+	float Density;      // kg/m²: cotton .2, plastic film .05, a wet bath towel .45
+	float Bending;      // film is stiffer than cotton
+	float WindScale;    // the hall's fabric hangs indoors, out of the sea wind
+	bool bChaos = false; // solved by Chaos Cloth: a towel folded over a rail or a lounger, two layers of one sheet a
+	                     // hand apart, which NeDO's network (trained on single hanging sheets) cannot hold still
+};
+// Les Marées' items swing at most about 30° about their line: their weight is the depth below it over the span.
+const FFabric Fabrics[] = {
+	{ TEXT("towel"), 45, 400, .2f, .001f, .25f }, // a towel keeps all its own points
+	{ TEXT("divider"), 60, 300, .2f, .001f, .25f },
+	{ TEXT("bench"), 20, 300, .2f, .001f, .25f },
+	{ TEXT("flag"), 30, 70, .2f, .001f, .25f },
+	{ TEXT("carrier"), 10, 120, .05f, .004f, .25f },
+	{ TEXT("tie"), 8, 40, .05f, .004f, .25f }, // a bag's tie, a hand's width, needs few
+	{ TEXT("laundry"), 15, 300, .05f, .004f, .25f }, // the bin liners
+	{ TEXT("rubbish"), 15, 300, .05f, .004f, .25f },
+	{ TEXT("scraps"), 15, 300, .05f, .004f, .25f },
+	{ TEXT("_beachtowel"), 54, 600, .2f, .001f, 1, true },
+	{ TEXT("_lingerie"), 42, 80, .15f, .001f, 1 },
+	{ TEXT("_lost"), 23, 100, .2f, .001f, 1 },
+	{ TEXT("_garment"), 57, 120, .3f, .002f, 1 },
+	{ TEXT("_pennants"), 25, 80, .2f, .001f, 1 },
+};
+
+const FFabric& FabricOf(const FString& Panel)
+{
+	// Les Marées' item first: its part may begin like a hall panel (laundry_lingerie is no bin liner).
+	for (const FFabric& F : Fabrics) if (F.Name[0] == TEXT('_') && Panel.Contains(F.Name)) return F;
+	for (const FFabric& F : Fabrics) if (F.Name[0] != TEXT('_') && Panel.StartsWith(F.Name)) return F;
+	UE_LOG(LogAlImport, Warning, TEXT("%s: no fabric of that name; hung as a bin liner"), *Panel);
+	return Fabrics[6];
 }
 }
 
@@ -42,7 +69,7 @@ void UAlImportCommandlet::ImportCloth(const FString& Section)
 
 	// One skeleton, one bone, for every panel.
 	USkeleton* Skeleton = nullptr;
-	int32 Made = 0, Simulated = 0;
+	int32 Made = 0, Simulated = 0, ByChaos = 0;
 	for (const TSharedPtr<FJsonValue>& Value : Json->GetArrayField(TEXT("meshes")))
 	{
 		const TSharedPtr<FJsonObject> D = Value->AsObject();
@@ -109,40 +136,46 @@ void UAlImportCommandlet::ImportCloth(const FString& Section)
 
 		NeDOCloth::FSource Cloth;
 		Cloth.Bodies = Shapes.GetElementCount() ? NeDOCloth::MakeBodies(Mesh, Shapes) : nullptr;
-		// As many simulated points as the panel shows folds: a towel keeps all its own; a bag's tie, a hand's width, needs few.
-		Cloth.MaxVertices = Panel.StartsWith(TEXT("towel")) ? 400 : Panel.StartsWith(TEXT("tie")) ? 40 : Panel.StartsWith(TEXT("flag")) ? 70 : Panel.StartsWith(TEXT("carrier")) ? 120 : 300;
-		const float Far = Reach(Panel);
-		Cloth.MaxDistanceAt = [&Drawn, &Weights, Far](const FVector3f& Rest)
+		const FFabric& Fabric = FabricOf(Panel);
+		Cloth.MaxVertices = Fabric.MaxVertices;
+		if (Fabric.Name[0] == TEXT('_'))
+			Cloth.Thickness = .6f; // terry and drapes in Les Marées are modelled with two faces: one sheet of cloth
+		else
+			Cloth.MinEdgeLength = 0; // the hall's panels are drawn as even sheets, and kept as they are
+		const float Far = Fabric.Reach;
+		// In Les Marées a piece is held only along a narrow band (its peg, its fold over a rail), which a simulation
+		// point a few centimetres off would miss: a point takes the least weight of the drawn ones within 3 cm.
+		const float Catch = Fabric.Name[0] == TEXT('_') ? 3.f : 0.f;
+		Cloth.MaxDistanceAt = [&Drawn, &Weights, Far, Catch](const FVector3f& Rest)
 		{
-			// The weight of the nearest drawn vertex.
+			// The weight of the nearest drawn vertex, or the least one within Catch.
 			int32 Best = 0;
-			float BestSq = TNumericLimits<float>::Max();
+			float BestSq = TNumericLimits<float>::Max(), Least = 1;
 			for (int32 V = 0; V < Drawn.Num(); ++V)
 			{
 				const float Sq = FVector3f::DistSquared(Drawn[V], Rest);
 				if (Sq < BestSq) { BestSq = Sq; Best = V; }
+				if (Sq < Catch * Catch) Least = FMath::Min(Least, Weights[V]);
 			}
-			return Weights[Best] * Far;
+			return FMath::Min(Least, Weights[Best]) * Far;
 		};
 		UClothingAssetCommon* const Asset = NeDOCloth::Make(Mesh, Cloth, TEXT("Cloth_") + Panel);
 		if (Asset)
 		{
 			UNeDOClothConfig* const Config = Asset->GetClothConfig<UNeDOClothConfig>();
 			Config->SleepDistance = 1500;
-			// Plastic film is lighter and stiffer than cotton; the rest is cotton.
-			if (Panel.StartsWith(TEXT("carrier")) || Panel.StartsWith(TEXT("tie")) || Panel == TEXT("laundry") || Panel == TEXT("rubbish") || Panel == TEXT("scraps"))
-			{
-				Config->Density = .05f;
-				Config->BendingStiffness = .004f;
-			}
+			Config->WindScale = Fabric.WindScale;
+			Config->Density = Fabric.Density;
+			Config->BendingStiffness = Fabric.Bending;
+			Config->bEnabled = !Fabric.bChaos;
 			Asset->PostEditChange();
 			Mesh->PostEditChange();
 			TArray<UClothingAssetBase*> InUse;
 			Mesh->GetClothingAssetsInUse(InUse);
-			if (InUse.Contains(Asset)) ++Simulated;
+			if (InUse.Contains(Asset)) ++(Fabric.bChaos ? ByChaos : Simulated);
 			else UE_LOG(LogAlImport, Warning, TEXT("%s: its cloth is not bound after the rebuild"), *Name);
 		}
 		Save(Mesh);
 	}
-	UE_LOG(LogAlImport, Display, TEXT("%s: %d cloth meshes, %d with NeDO cloth"), *Section, Made, Simulated);
+	UE_LOG(LogAlImport, Display, TEXT("%s: %d cloth meshes, %d with NeDO cloth, %d with Chaos"), *Section, Made, Simulated, ByChaos);
 }
