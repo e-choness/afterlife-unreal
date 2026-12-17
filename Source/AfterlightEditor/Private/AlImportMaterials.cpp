@@ -265,6 +265,7 @@ UMaterial* UAlImportCommandlet::BuildMaster(const FString& Name, const FString& 
 	}
 	M->bUsedWithNanite = true;
 	M->bUsedWithInstancedStaticMeshes = true;
+	M->bUsedWithSkeletalMesh = M->bUsedWithClothing = true; // fabric that NeDO moves
 	M->PostEditChange();
 	Compile(M);
 	Save(M);

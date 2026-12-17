@@ -28,6 +28,7 @@ private:
 	void BuildMasters();
 	void ImportMaterials(const FString& Section);
 	void ImportMeshes(const FString& Section, bool bOnlySolids = false);
+	void ImportCloth(const FString& Section);
 	void BuildWorldAssets();
 	void BuildLevel();
 	void ImportSounds();

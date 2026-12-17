@@ -1,8 +1,8 @@
 # -Named imports only the meshes whose names contain it.
 # -Cut imports only the meshes with leaves, nets and other cut-outs.
 # -Moving imports only the meshes of things that move and of glass and falling water.
-# Runs the importer: ./tools/import.ps1 -Steps textures,masters,materials,meshes,world,level [-Only hall]
-param([string]$Steps = 'textures,masters,materials,meshes,world,level', [string]$Only = '', [string]$Source = '', [switch]$Moving, [string]$Named = '', [switch]$Cut)
+# Runs the importer: ./tools/import.ps1 -Steps textures,masters,materials,meshes,cloth,world,level [-Only hall]
+param([string]$Steps = 'textures,masters,materials,meshes,cloth,world,level', [string]$Only = '', [string]$Source = '', [switch]$Moving, [string]$Named = '', [switch]$Cut)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/engine.ps1"
 if (-not $Source) { $Source = Join-Path $repo '.work' }

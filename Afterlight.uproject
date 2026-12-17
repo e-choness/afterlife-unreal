@@ -22,6 +22,8 @@
 		{ "Name": "HairStrands", "Enabled": true },
 		{ "Name": "LiveLink", "Enabled": true },
 		{ "Name": "ControlRig", "Enabled": true },
-		{ "Name": "DLSS", "Enabled": true, "Optional": true, "PlatformAllowList": [ "Win64" ] }
-	]
+		{ "Name": "DLSS", "Enabled": true, "Optional": true, "PlatformAllowList": [ "Win64" ] },
+		{ "Name": "NeDO", "Enabled": true }
+	],
+	"AdditionalPluginDirectories": [ "../unreal-nedo" ]
 }

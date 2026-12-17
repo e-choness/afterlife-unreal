@@ -18,6 +18,11 @@
 #include "Engine/SpotLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/WindDirectionalSource.h"
+#include "Components/WindDirectionalSourceComponent.h"
+#include "Animation/SkeletalMeshActor.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Factories/WorldFactory.h"
 #include "GameFramework/PlayerStart.h"
 #include "HAL/FileManager.h"
@@ -110,6 +115,15 @@ void UAlImportCommandlet::BuildLevel()
 
 	// Light, weather, lens.
 	AAlSky* Sky = B.Spawn<AAlSky>(FTransform::Identity, TEXT("Sky"), TEXT("World"));
+	// The draught through the broken glass, across the pennant lines: the cloth reads its speed (m/s) and gusts.
+	{
+		AWindDirectionalSource* Draught = B.Spawn<AWindDirectionalSource>(FTransform(FRotator(0, 76, 0), FVector(0, 0, 400)), TEXT("Draught"), TEXT("World"));
+		UWindDirectionalSourceComponent* const Wind = Draught->GetComponent();
+		Wind->SetSpeed(.5f);
+		Wind->SetStrength(.1f);
+		Wind->SetMinimumGustAmount(.1f);
+		Wind->SetMaximumGustAmount(1.f);
+	}
 	Sky->Lens = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Afterlight/Materials/M_Lens.M_Lens"));
 	Sky->Depths = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Afterlight/Materials/M_Depths.M_Depths"));
 	Sky->Iris = Load<UCurveFloat>(FString(Home) + TEXT("/World/C_Iris"));
@@ -183,6 +197,26 @@ void UAlImportCommandlet::BuildLevel()
 		{
 			const TSharedPtr<FJsonObject> D = V->AsObject();
 			const FString MeshName = D->GetStringField(TEXT("name")), Part = D->HasTypedField<EJson::String>(TEXT("part")) ? D->GetStringField(TEXT("part")) : FString(TEXT("misc"));
+			if (D->HasField(TEXT("cloth")))
+			{
+				// Fabric that moves: NeDO's cloth on a skeletal mesh (ImportCloth).
+				if (USkeletalMesh* Cloth = Load<USkeletalMesh>(FString::Printf(TEXT("%s/Cloth/%s/SK_%s"), Home, Section, *MeshName)))
+				{
+					const FVector At = Numbers(D, TEXT("origin"));
+					ASkeletalMeshActor* A = B.Spawn<ASkeletalMeshActor>(FTransform(Place(At.X, At.Y, At.Z)), MeshName, Name / TEXT("Cloth"));
+					USkeletalMeshComponent* C = A->GetSkeletalMeshComponent();
+					C->UnregisterComponent(); // the commandlet's world has no scene to draw a skeletal mesh in; the saved level registers it on load
+					C->SetSkeletalMesh(Cloth);
+					C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					C->SetGenerateOverlapEvents(false);
+					C->SetCanEverAffectNavigation(false);
+					C->bCastHiddenShadow = true;
+					A->Tags.Add(FName(Name / Part));
+					A->Tags.Add(TEXT("cloth"));
+					++Pieces;
+					continue;
+				}
+			}
 			UStaticMesh* Mesh = Load<UStaticMesh>(FString::Printf(TEXT("%s/Meshes/%s/SM_%s"), Home, Section, *MeshName));
 			if (!Mesh) { ++Missing; continue; }
 			const bool bClear = D->GetBoolField(TEXT("translucent"));

@@ -49,6 +49,8 @@ int32 UAlImportCommandlet::Main(const FString& Params)
 		for (const TCHAR* S : Sections) if (Wanted(S)) ImportMeshes(S);
 	if (Steps.Contains(TEXT("solids")))
 		for (const TCHAR* S : Sections) if (Wanted(S)) ImportMeshes(S, true);
+	if (Steps.Contains(TEXT("cloth")))
+		for (const TCHAR* S : Sections) if (Wanted(S)) ImportCloth(S);
 	if (Steps.Contains(TEXT("world"))) BuildWorldAssets();
 	if (Steps.Contains(TEXT("sounds"))) ImportSounds();
 	if (Steps.Contains(TEXT("level"))) BuildLevel();

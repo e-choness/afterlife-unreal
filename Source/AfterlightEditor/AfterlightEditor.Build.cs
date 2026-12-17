@@ -9,7 +9,8 @@ public class AfterlightEditor : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new[]
 		{
 			"Core", "CoreUObject", "Engine", "UnrealEd", "Json", "ImageCore", "ImageWrapper", "AssetRegistry", "MeshDescription", "StaticMeshDescription",
-			"MaterialEditor", "RenderCore", "RHI", "PhysicsCore", "Afterlight", "Niagara", "AudioEditor"
+			"MaterialEditor", "RenderCore", "RHI", "PhysicsCore", "Afterlight", "Niagara", "AudioEditor",
+			"SkeletalMeshUtilitiesCommon", "ClothingSystemRuntimeCommon", "NeDO", "NeDOEditor"
 		});
 	}
 }

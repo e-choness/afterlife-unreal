@@ -171,7 +171,8 @@ void UAlImportCommandlet::ImportMeshes(const FString& Section, bool bOnlySolids)
 				Description.CreateTriangle(Group, Corners);
 			}
 		}
-		Fill(Mesh, MoveTemp(Description), !D->GetBoolField(TEXT("translucent")));
+		// Cloth becomes a skeletal mesh (ImportCloth), which Nanite does not draw.
+		Fill(Mesh, MoveTemp(Description), !D->GetBoolField(TEXT("translucent")) && !D->HasField(TEXT("cloth")));
 		Mesh->CreateBodySetup();
 		UBodySetup* Body = Mesh->GetBodySetup();
 		Body->CollisionTraceFlag = CTF_UseSimpleAsComplex;

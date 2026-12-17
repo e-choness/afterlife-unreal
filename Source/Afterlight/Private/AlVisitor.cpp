@@ -6,6 +6,7 @@
 #include "AlWaves.h"
 #include "AlScreen.h"
 #include "AlUse.h"
+#include "Animation/SkeletalMeshActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -24,6 +25,7 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "PhysicsEngine/PhysicsAsset.h"
 
 namespace
 {
@@ -144,6 +146,19 @@ void AAlVisitor::DressUp()
 	if (!Skin) return;
 	Skin->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 	Skin->SetAnimInstanceClass(UAlGait::StaticClass());
+
+	// The fabric that moves (NeDO's cloth) feels the body: its physics asset lends the cloth its capsules.
+	if (UPhysicsAsset* Bodies = Skin->GetPhysicsAsset())
+	{
+		int32 Lent = 0;
+		for (TActorIterator<ASkeletalMeshActor> It(GetWorld()); It; ++It)
+			if (It->ActorHasTag(TEXT("cloth")))
+			{
+				It->GetSkeletalMeshComponent()->AddClothCollisionSource(Skin, Bodies);
+				++Lent;
+			}
+		UE_LOG(LogTemp, Display, TEXT("LogAfterlight: the body touches %d cloths"), Lent);
+	}
 }
 
 void AAlVisitor::PossessedBy(AController* NewController)
