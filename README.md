@@ -62,4 +62,4 @@ Caches and temporary files stay in `.cache`, never on C:.
 
 The water's waves are NVIDIA WaveWorks 2.2, under the MIT licence (`Source/ThirdParty/WaveWorks`); `node tools/convert/waveworks.js` makes `Shaders/WaveWorks` from its shaders.
 
-The menu's typeface is Cormorant Garamond, under the SIL Open Font License (`Content/Interface/Fonts/OFL-CormorantGaramond.txt`). Its brushes are painted by `tools/ui.py`.
+The menu's typeface is Cormorant Garamond, under the SIL Open Font License (`Content/Interface/Fonts/OFL-CormorantGaramond.txt`). Its brushes are painted by `tools/ui.py` (how to run it is at its top).

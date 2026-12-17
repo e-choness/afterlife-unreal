@@ -1,4 +1,5 @@
-# Paints the menu's brushes: python3 tools/ui.py Content/Interface/Brushes (numpy, pillow, scipy; tools/look image)
+# Paints the menu's brushes, in a container (numpy, pillow, scipy): docker build -t afterlight/look:1 tools/look, then
+# docker run --rm -v "<project>:/w" -w /w afterlight/look:1 python3 tools/ui.py Content/Interface/Brushes
 # All white on transparent: the menu tints them. An ink stroke laid by a dry brush, an engraved rule with a diamond,
 # a diamond for slider handles and bullets, and a wash of ink with ragged edges.
 import sys, os
