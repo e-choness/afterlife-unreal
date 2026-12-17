@@ -329,15 +329,17 @@ void AAlVisitor::Walk(float Seconds)
 {
 	UCharacterMovementComponent* M = GetCharacterMovement();
 	M->BrakingFrictionFactor = 2;
-	if (bLow && !bIsCrouched) Crouch();
-	else if (!bLow && bIsCrouched) UnCrouch();
+	if (bSeated && (Wish.SizeSquared() > .01 || bRise)) bSeated = false;
+	const bool bDown = bLow || bSeated;
+	if (bDown && !bIsCrouched) Crouch();
+	else if (!bDown && bIsCrouched) UnCrouch();
 	const float Size = float(Wish.Size()), Ahead = Size > 0 ? float(Wish.Y) / Size : 0;
 	const float Quick = 475 * (.745f + .255f * FMath::Max(0.f, Ahead) + .102f * FMath::Min(0.f, Ahead));
 	// Water up to the thighs makes every step heavy.
 	const float Drag = 1 - .62f * Ease(WaterDepth - .22f);
 	M->MaxWalkSpeed = (bRun ? Quick : 148) * Drag;
 	M->MaxWalkSpeedCrouched = 78 * Drag;
-	if (Size > 0)
+	if (Size > 0 && !bSeated)
 	{
 		const FRotationMatrix Axes(FRotator(0, GetControlRotation().Yaw, 0));
 		AddMovementInput(Axes.GetScaledAxis(EAxis::X) * Wish.Y + Axes.GetScaledAxis(EAxis::Y) * Wish.X);
@@ -623,12 +625,28 @@ void AAlVisitor::PoseEye(float Seconds)
 	}
 }
 
+void AAlVisitor::Sit(const AAlUse* Seat)
+{
+	if (bSwims) return;
+	// Up to the seat, as far as it lets one come, then down.
+	const FVector At = GetActorLocation(), Goal(Seat->GetActorLocation().X, Seat->GetActorLocation().Y, At.Z);
+	const FVector Way = Goal - At;
+	if (Way.Size2D() > 30) SetActorLocation(At + Way.GetSafeNormal2D() * (Way.Size2D() - 30), true);
+	GetCharacterMovement()->StopMovementImmediately();
+	bSeated = true;
+}
+
 /** Looks for what the hand could take or work. */
 void AAlVisitor::Reach()
 {
 	const FVector At = Eye->GetComponentLocation(), Ahead = GetControlRotation().Vector();
 	InReach = nullptr;
 	Offered = FText::GetEmpty();
+	if (bSeated)
+	{
+		Offered = NSLOCTEXT("Afterlight", "Stand", "E or a step to stand up");
+		return;
+	}
 	if (Held)
 	{
 		UStaticMeshComponent* M = Held->Body;
@@ -688,8 +706,13 @@ void AAlVisitor::Reach()
 void AAlVisitor::Use()
 {
 	if (ClimbTime >= 0) return;
-	if (Held) Drop(FVector::ZeroVector);
-	else if (AAlUse* Thing = Cast<AAlUse>(InReach)) Thing->Use(Eye->GetComponentLocation());
+	if (bSeated) bSeated = false;
+	else if (Held) Drop(FVector::ZeroVector);
+	else if (AAlUse* Thing = Cast<AAlUse>(InReach))
+	{
+		if (Thing->Kind == EAlUse::Seat) Sit(Thing);
+		Thing->Use(Eye->GetComponentLocation());
+	}
 	else if (AAlMover* Mover = Cast<AAlMover>(InReach))
 	{
 		if (Mover->Kind == EAlMover::Toy) Grab(Mover);

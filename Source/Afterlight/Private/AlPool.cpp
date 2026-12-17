@@ -19,14 +19,28 @@ AAlPool::AAlPool()
 void AAlPool::BeginPlay()
 {
 	Super::BeginPlay();
+	FAlBreaker::Lead = 0; // a new game: the machine keeps its own time again
 	Pools.RemoveAll([](const TWeakObjectPtr<const AAlPool>& P) { return !P.IsValid(); });
 	Pools.Add(this);
 	Look = Surface->CreateDynamicMaterialInstance(0);
 	SetActorTickEnabled(bWaves && Look);
 }
 
+double FAlBreaker::Lead = 0;
+
+void FAlBreaker::Call(double Seconds)
+{
+	if (At(Seconds).Height > .05f) return; // one is running
+	// On to the next cycle that rolls out (every third draws the water back), just before its wave sets off.
+	double T = Seconds + Lead;
+	int64 Cycle = int64(FMath::FloorToDouble(T / 45)) + 1;
+	if (Cycle % 3 == 2) ++Cycle;
+	Lead += 45. * Cycle + 3.4 - T;
+}
+
 FAlBreaker FAlBreaker::At(double Seconds)
 {
+	Seconds += Lead;
 	auto Bell = [](float A, float B, float C, float D, float X) { return FMath::SmoothStep(A, B, X) * (1 - FMath::SmoothStep(C, D, X)); };
 	const int64 Cycle = int64(FMath::FloorToDouble(Seconds / 45));
 	const float Phase = float(Seconds - 45. * Cycle);

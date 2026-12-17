@@ -1,5 +1,5 @@
 // Makes the game's sounds with SongForge (http://127.0.0.1:8080): node tools/sounds.js <folder> [names]
-// Beds become seamless loops (footsteps are made by tools/steps.js). What exists is kept; delete a file to make it anew.
+// Beds become seamless loops (footsteps, knocks and the whistle are made by tools/steps.js). What exists is kept; delete a file to make it anew.
 const fs = require('fs'), path = require('path');
 const OUT = process.argv[2] || '.work/sounds', ONLY = process.argv[3]?.split(','), API = 'http://127.0.0.1:8080/api';
 const dry = ', field recording, no music, no voices';
@@ -19,6 +19,7 @@ const BEDS = {
   diner: 'Empty diner at night, old refrigerator humming, faint rain outside the window, quiet room tone',
   under: 'Underwater ambience inside a swimming pool, deep muffled rumble, slow bubbles',
   projector: 'Vintage 35mm film projector running, steady mechanical clatter of film through the gate',
+  pump: 'Big old water circulation pump starting up and running in a concrete plant room, steady low motor hum, water rushing through pipes',
 };
 const SHOTS = {
   thunder1: ['Distant rolling thunder, long deep rumble', 14], thunder2: ['Close thunder crack followed by long rolling rumble', 14], thunder3: ['Very far thunder, low soft rumble', 14],
@@ -29,6 +30,8 @@ const SHOTS = {
   door: ['Swinging double door pushed open, hinges creak, flaps back and settles', 5], switch: ['Old wall light switch, single loud click', 1], catch: ['Fluorescent tube light flickering on, clinks and ballast hum', 3],
   valve: ['Squeaky old shower valve turned, metal squeak', 2], phone: ['Old telephone handset picked up, then steady European dial tone', 8], pinball: ['Vintage electromechanical pinball machine, ball launched, bumpers, bells and score reels', 14],
   arcade: ['1980s arcade cabinet, coin inserted, 8-bit game sounds', 12], radio: ['Old tube radio playing a slow nostalgic 1950s French waltz with accordion, thin crackling speaker', 30], bell: ['Brass counter bell, one clear ring', 3],
+  gramophone: ['Wind-up gramophone playing a scratchy 1930s French chanson record, slow, crackle and hiss', 30],
+  horn: ['Wave pool warning horn, two long low electric horn blasts outdoors', 5],
 };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function make(prompt, duration) {

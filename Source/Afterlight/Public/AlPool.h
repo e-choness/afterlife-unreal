@@ -55,4 +55,8 @@ struct AFTERLIGHT_API FAlBreaker
 	float Crest = -36;
 	float Direction = 1, Height = 0, Broken = 0;
 	static FAlBreaker At(double Seconds);
+	/** The wave machine's button: the next wave rolls out at once instead of at its time. */
+	static void Call(double Seconds);
+	/** Seconds the machine has been run ahead of the clock. */
+	static double Lead;
 };

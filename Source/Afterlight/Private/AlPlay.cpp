@@ -1,5 +1,6 @@
 #include "AlPlay.h"
 #include "AlMover.h"
+#include "AlUse.h"
 #include "AlVisitor.h"
 
 #include "AudioMixerBlueprintLibrary.h"
@@ -111,6 +112,40 @@ void UAlPlay::Tick(float Seconds)
 	{
 		UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, W[1], TEXT("")); // Saved/BouncedWavFiles
 		Left = 1;
+	}
+	else if (W[0] == TEXT("probe"))
+	{
+		// What lies under a point of the screen (fractions of its width and height), in the web version's metres.
+		int32 Wide = 0, High = 0;
+		Player->GetViewportSize(Wide, High);
+		FVector From, Way;
+		if (Player->DeprojectScreenPositionToWorld(Number(2) * Wide, Number(3) * High, From, Way))
+		{
+			FHitResult Hit;
+			FCollisionQueryParams Q(NAME_None, true, Player->GetPawn());
+			if (GetWorld()->LineTraceSingleByChannel(Hit, From, From + Way * 5000, ECC_Visibility, Q))
+			{
+				const FVector P = Hit.ImpactPoint / 100, N = Hit.ImpactNormal;
+				UE_LOG(LogTemp, Display, TEXT("AlPlay: probe %s at %.2f %.2f %.2f normal %.2f %.2f %.2f on %s"), *W[1], P.X, P.Z, P.Y, N.X, N.Z, N.Y, Hit.GetActor() ? *Hit.GetActor()->GetActorNameOrLabel() : TEXT("-"));
+			}
+			else UE_LOG(LogTemp, Display, TEXT("AlPlay: probe %s nothing"), *W[1]);
+		}
+	}
+	else if (W[0] == TEXT("near") && V)
+	{
+		// What a hand could use within so many metres, and in a hall that is shown.
+		TMap<FString, int32> Found;
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			const AAlMover* M = Cast<AAlMover>(*It);
+			const AAlUse* U = Cast<AAlUse>(*It);
+			if ((!U && !(M && (M->Kind == EAlMover::Toy || M->Kind == EAlMover::Curtain))) || It->IsHidden()) continue;
+			if (FVector::Dist(It->GetActorLocation(), V->GetActorLocation()) > Number(1) * 100) continue;
+			++Found.FindOrAdd(U ? StaticEnum<EAlUse>()->GetNameStringByValue(int64(U->Kind)) : M->Kind == EAlMover::Toy ? TEXT("toy") : TEXT("curtain"));
+		}
+		FString List;
+		for (const auto& [Name, Count] : Found) List += FString::Printf(TEXT(" %s×%d"), *Name, Count);
+		UE_LOG(LogTemp, Display, TEXT("AlPlay: near %s:%s"), *V->GetActorLocation().ToCompactString(), *List);
 	}
 	else if (W[0] == TEXT("movers"))
 		for (TActorIterator<AAlMover> It(GetWorld()); It; ++It)

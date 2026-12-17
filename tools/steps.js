@@ -1,4 +1,4 @@
-// Makes the footsteps: node tools/steps.js [.work/sounds]
+// Makes the footsteps, the knocks on a cabin door and the lifeguard's whistle: node tools/steps.js [.work/sounds]
 // Each is a heel and then the ball of the foot, on tile, grit, a wet floor, steel or wood, and dies away within a
 // fifth of a second: nothing of it is left to pile up when the steps come quickly.
 const fs = require('fs'), path = require('path');
@@ -97,6 +97,36 @@ function write(file, data) {
   data.forEach((v, i) => b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), 44 + i * 2));
   fs.writeFileSync(file, b);
 }
+
+/** Knuckles on a thin wooden door: a few knocks, the last a little softer. From behind it, duller and fewer. */
+function knock(count, gap, behind) {
+  const out = new Float64Array(Math.round((count * gap + .3) * RATE));
+  const door = { thump: [140, .02, .5], click: [['band', behind ? 700 : 1600, 1]], clickTau: .004, clickGain: behind ? .4 : .9, modes: [[230, .05, .25], [410, .04, .16], [870, .025, .08]] };
+  for (let k = 0; k < count; k++) contact(out, .01 + k * around(gap, .08), k === count - 1 ? .8 : 1, door);
+  if (behind) { const low = biquad('low', 900, .7); for (let i = 0; i < out.length; i++) out[i] = low(out[i]); }
+  const peak = out.reduce((m, v) => Math.max(m, Math.abs(v)), 0) || 1;
+  return out.map(v => v / peak * (behind ? .45 : .8));
+}
+
+/** A pea whistle: a tone near 3 kHz that the pea rattles, with breath under it. */
+function whistle() {
+  const length = .62, out = new Float64Array(Math.round((length + .1) * RATE)), air = biquad('band', 3100, 2);
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / RATE, env = Math.min(1, t / .02) * Math.min(1, Math.max(0, (length - t) / .07));
+    const rattle = .55 + .45 * Math.sin(2 * Math.PI * 38 * t + 2 * Math.sin(2 * Math.PI * 5 * t));
+    phase += 2 * Math.PI * (2950 + 120 * Math.sin(2 * Math.PI * 38 * t)) / RATE;
+    out[i] = env * (Math.sin(phase) * rattle * .8 + Math.sin(2 * phase) * .08 + air(noise()) * .5);
+  }
+  const peak = out.reduce((m, v) => Math.max(m, Math.abs(v)), 0) || 1;
+  return out.map(v => v / peak * .7);
+}
+
+seed = 99;
+write(path.join(OUT, 'one_knock.wav'), knock(3, .19, false));
+write(path.join(OUT, 'one_reply.wav'), knock(2, .42, true));
+write(path.join(OUT, 'one_whistle.wav'), whistle());
+console.log('knock, reply, whistle');
 
 for (const [name, s] of Object.entries(SURFACES)) {
   seed = name.split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7) >>> 0;

@@ -73,6 +73,7 @@ private:
 	void Climb(float Seconds);
 	void PoseEye(float Seconds);
 	void Reach();
+	void Sit(const class AAlUse* Seat);
 	void StepDown();
 	void StartClimb(const FVector& Goal, float Seconds);
 
@@ -104,6 +105,8 @@ private:
 	FVector From, To; // a climb
 	FVector TorchAim = FVector::ForwardVector;
 	float ClimbTime = -1, ClimbFor = 1;
+	/** On a seat: down until a step or a jump gets them up. */
+	bool bSeated = false;
 	bool bLadder = false, bLadderDown = false, bRun = false, bLow = false, bRise = false, bSwims = false, bThird = false, bWasUnder = false;
 	/** Steps taken; the head's motion follows it. */
 	float Stride = .47f, HeelAge = 1, Speed = 0, Effort = 0, Breath = 0, Roll = 0, Nod = 0, Weight = 0, Low = 0, LandAge = 9, LandForce = 0, Stroke = 0, Sink = 0, LastYaw = 0, Behind = 0, LensFloor = 0, AirTime = 0, TorchAge = 9;

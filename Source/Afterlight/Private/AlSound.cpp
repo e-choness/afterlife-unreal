@@ -107,9 +107,11 @@ void UAlSound::OnWorldBeginPlay(UWorld& World)
 		}
 	for (TActorIterator<AAlUse> It(&World); It; ++It)
 	{
-		const FName Loop = It->Kind == EAlUse::Shower ? FName("bed_shower") : It->Kind == EAlUse::Projector ? FName("bed_projector") : It->Kind == EAlUse::Radio ? FName("one_radio") : NAME_None;
+		const EAlUse K = It->Kind;
+		const FName Loop = K == EAlUse::Shower ? FName("bed_shower") : K == EAlUse::Projector ? FName("bed_projector") : K == EAlUse::Radio ? FName("one_radio")
+			: K == EAlUse::Pump ? FName("bed_pump") : K == EAlUse::Gramophone ? FName("one_gramophone") : NAME_None;
 		if (Loop.IsNone()) continue;
-		if (UAudioComponent* C = Source(Loop, It->GetActorLocation() + FVector(0, 0, It->Kind == EAlUse::Shower ? 60 : 0), It->Kind == EAlUse::Radio ? .35f : It->Kind == EAlUse::Shower ? 1.5f : .5f))
+		if (UAudioComponent* C = Source(Loop, It->GetActorLocation() + FVector(0, 0, K == EAlUse::Shower ? 60 : 0), K == EAlUse::Radio || K == EAlUse::Gramophone ? .35f : K == EAlUse::Shower ? 1.5f : K == EAlUse::Pump ? .7f : .5f))
 		{
 			Running.Add(*It, C);
 			if (!It->bOn) C->SetPaused(true);
@@ -260,10 +262,11 @@ void UAlSound::Used(AAlUse* What)
 	const FVector Where = What->GetActorLocation();
 	if (const TObjectPtr<UAudioComponent>* Loop = Running.Find(What))
 	{
-		if (What->Kind == EAlUse::Shower || What->Kind == EAlUse::Radio || What->Kind == EAlUse::Projector)
+		const EAlUse K = What->Kind;
+		if (K == EAlUse::Shower || K == EAlUse::Radio || K == EAlUse::Projector || K == EAlUse::Pump || K == EAlUse::Gramophone)
 		{
 			(*Loop)->SetPaused(!What->bOn);
-			Play(What->Kind == EAlUse::Shower ? TEXT("one_valve") : TEXT("one_switch"), Where, .5f);
+			Play(K == EAlUse::Shower || K == EAlUse::Pump ? TEXT("one_valve") : TEXT("one_switch"), Where, .5f, K == EAlUse::Pump ? .7f : 1.f);
 			return;
 		}
 		// A call or a game that still runs ends before another begins.
@@ -294,6 +297,21 @@ void UAlSound::Used(AAlUse* What)
 		}
 		break;
 	case EAlUse::Bell: Play(TEXT("one_bell"), Where, .7f); break;
+	case EAlUse::Seat: break;
+	case EAlUse::Whistle: Play(TEXT("one_whistle"), Where + FVector(0, 0, 60), .8f, FMath::FRandRange(.97f, 1.03f)); break;
+	case EAlUse::Waves: Play(TEXT("one_horn"), Where + FVector(0, 0, 300), 1, 1, Far); break;
+	case EAlUse::Knock:
+	{
+		Play(TEXT("one_knock"), Where, .7f, FMath::FRandRange(.95f, 1.05f));
+		// Now and then somebody knocks back.
+		if (FMath::FRand() < .3f)
+		{
+			TWeakObjectPtr<UAlSound> Self = this;
+			FTimerHandle Later;
+			GetWorld()->GetTimerManager().SetTimer(Later, FTimerDelegate::CreateLambda([Self, Where] { if (Self.IsValid()) Self->Play(TEXT("one_reply"), Where, .5f); }), FMath::FRandRange(1.4f, 2.4f), false);
+		}
+		break;
+	}
 	case EAlUse::Fountain: Play(TEXT("one_valve"), Where, .4f); break;
 	default:
 		Play(TEXT("one_switch"), Where, .6f);

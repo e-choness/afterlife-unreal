@@ -145,6 +145,7 @@ void UAlImportCommandlet::BuildLevel()
 	}
 
 	int32 Pieces = 0, Lamps = 0, Movers = 0, Missing = 0;
+	TMap<int32, AAlMover*> Floats; // the second hall's toys, some of which are copied into other pools
 	AAlLimits* Limits = B.Spawn<AAlLimits>(FTransform::Identity, TEXT("Limits"), TEXT("World"));
 	for (const TCHAR* Section : Sections)
 	{
@@ -313,6 +314,7 @@ void UAlImportCommandlet::BuildLevel()
 			++Lamps;
 			if (G.Part == TEXT("tubes") || (G.Part == TEXT("hall5") && At.X > 17.2 && At.X < 19.4 && At.Y > 1.7)) L->GetOwner()->Tags.Add(TEXT("neon")); // the sign's own light
 		}
+		if (Name == TEXT("second")) Floats = Rows;
 		UE_LOG(LogAlImport, Display, TEXT("%s placed"), Section);
 	}
 
@@ -397,7 +399,22 @@ void UAlImportCommandlet::BuildLevel()
 		{ EAlUse::LightSwitch, 42.95, 5.4, -199.07, TEXT("marees/tower"), true, 20, nullptr },
 		{ EAlUse::Arcade, 15., .96, -271.45, nullptr, false, 45, TEXT("pinball") },
 		{ EAlUse::Arcade, 15.92, 1.5, -271.85, nullptr, false, 38, nullptr },
-		{ EAlUse::Neon, 18.3, 1.5, -253.05, TEXT("neon"), true, 34, nullptr } };
+		{ EAlUse::Neon, 18.3, 1.5, -253.05, TEXT("neon"), true, 34, nullptr },
+		// Something to do in every place: found by probing the views from each starting point.
+		{ EAlUse::Seat, -2.56, .5, 17.3, nullptr, true, 40, nullptr },                         // the old hall: a chair left by the window
+		{ EAlUse::Pump, -.99, 1.4, -27., nullptr, false, 32, nullptr },                       // the filter's valve wheel
+		{ EAlUse::Whistle, 11.8, 1.2, -139.2, nullptr, true, 35, nullptr },                   // the lifeguard's chair by the diving pool
+		{ EAlUse::Gramophone, 30.5, 1.2, -138.25, nullptr, false, 30, nullptr },              // on the winter garden's bar
+		{ EAlUse::Seat, 20.48, .45, -151.35, nullptr, true, 40, nullptr },                    // a café chair under the tree
+		{ EAlUse::Waves, 17.6, 1.5, -171.6, nullptr, true, 30, nullptr },                     // by the warning sign at the wave pool
+		{ EAlUse::Seat, 8.9, .45, -184.63, nullptr, true, 45, nullptr },                      // the bench before the cabins
+		{ EAlUse::Seat, 9.1, .3, -181.57, nullptr, true, 45, nullptr },                       // deckchairs
+		{ EAlUse::Seat, 10.43, .5, -207.86, nullptr, true, 45, nullptr },
+		{ EAlUse::Seat, 9.24, .45, -187.79, nullptr, true, 45, nullptr },
+		{ EAlUse::Knock, 8.4, 1.35, -182.34, nullptr, true, 25, nullptr },                    // cabin doors 4, 7, 19 and 21
+		{ EAlUse::Knock, 8.6, 1.45, -186.76, nullptr, true, 25, nullptr },
+		{ EAlUse::Knock, 8.4, 1.45, -205.36, nullptr, true, 25, nullptr },
+		{ EAlUse::Knock, 8.4, 1.45, -208.51, nullptr, true, 25, nullptr } };
 	for (const FUse& U : Uses)
 	{
 		AAlUse* A = B.Spawn<AAlUse>(FTransform(Place(U.X, U.Y, U.Z)), StaticEnum<EAlUse>()->GetNameStringByValue(int64(U.Kind)), TEXT("World/Usable"));
@@ -406,6 +423,22 @@ void UAlImportCommandlet::BuildLevel()
 		A->bOn = U.bOn;
 		A->Touch->SetBoxExtent(FVector(U.Size));
 		if (U.Tag) A->Tags.Add(U.Tag);
+	}
+
+	// Floats drifted from the second hall into the Iris basin, the diving pool and La Nocturne.
+	struct FSpare { int32 Row; double X, Z; const TCHAR* Tag; };
+	const FSpare Spares[] = { { 22, 19, -47, TEXT("second/basin") }, { 25, 22.5, -42, TEXT("second/basin") }, { 41, 3, -141, TEXT("theatre/plunge") }, { 50, -1, -147, TEXT("theatre/plunge") },
+		{ 22, 31, -267, TEXT("nocturne/basin5") }, { 41, 28, -259, TEXT("nocturne/basin5") }, { 25, 33, -254, TEXT("nocturne/basin5") } };
+	for (const FSpare& S : Spares)
+	{
+		const AAlMover* From = Floats.FindRef(S.Row);
+		if (!From) continue;
+		AAlMover* A = B.Spawn<AAlMover>(FTransform(From->GetActorQuat(), Place(S.X, .25, S.Z)), FString::Printf(TEXT("%s float"), S.Tag), TEXT("World/Floats"));
+		A->Kind = EAlMover::Toy;
+		A->Body->SetStaticMesh(From->Body->GetStaticMesh());
+		A->Glass->SetStaticMesh(From->Glass->GetStaticMesh());
+		A->Tags.Add(S.Tag);
+		++Movers;
 	}
 
 	// Where each chapter starts.

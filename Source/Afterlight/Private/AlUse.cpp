@@ -1,4 +1,5 @@
 #include "AlUse.h"
+#include "AlPool.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/LightComponent.h"
@@ -26,10 +27,14 @@ void AAlUse::BeginPlay()
 	Super::BeginPlay();
 	Level = bOn ? 1 : 0;
 	const bool bNearest = (Kind == EAlUse::LightSwitch || Kind == EAlUse::Projector) && Circuit.IsNone(); // a lamp's own switch
+	// A circuit may join several: "second/link+second/court".
+	TArray<FString> Joined;
+	Circuit.ToString().ParseIntoArray(Joined, TEXT("+"));
+	auto OnCircuit = [&](const AActor* A) { return !Circuit.IsNone() && Joined.ContainsByPredicate([A](const FString& Tag) { return A->ActorHasTag(FName(*Tag)); }); };
 	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
 	{
 		ULightComponent* Light = It->FindComponentByClass<ULightComponent>();
-		if (bNearest ? !Light || FVector::Dist(It->GetActorLocation(), GetActorLocation()) > 120 : Circuit.IsNone() || !It->ActorHasTag(Circuit)) continue;
+		if (bNearest ? !Light || FVector::Dist(It->GetActorLocation(), GetActorLocation()) > 120 : !OnCircuit(*It)) continue;
 		if (Light) Lamps.Add({ Light, Light->Intensity });
 		else if (UPrimitiveComponent* Piece = It->FindComponentByClass<UPrimitiveComponent>()) (Kind == EAlUse::Shower ? Streams : Shades).Add(Piece);
 	}
@@ -48,6 +53,12 @@ FText AAlUse::Offer() const
 	case EAlUse::Fountain: return NSLOCTEXT("Afterlight", "Fountain", "E to drink");
 	case EAlUse::Bell: return NSLOCTEXT("Afterlight", "Bell", "E to ring");
 	case EAlUse::Neon: return NSLOCTEXT("Afterlight", "Neon", "E for the sign");
+	case EAlUse::Seat: return NSLOCTEXT("Afterlight", "Seat", "E to sit");
+	case EAlUse::Knock: return NSLOCTEXT("Afterlight", "Knock", "E to knock");
+	case EAlUse::Whistle: return NSLOCTEXT("Afterlight", "Whistle", "E to blow the whistle");
+	case EAlUse::Waves: return FAlBreaker::At(GetWorld()->GetTimeSeconds()).Height > .05f ? NSLOCTEXT("Afterlight", "WavesRunning", "The waves are running") : NSLOCTEXT("Afterlight", "Waves", "E to start the wave machine");
+	case EAlUse::Pump: return bOn ? NSLOCTEXT("Afterlight", "PumpOff", "E to stop the pump") : NSLOCTEXT("Afterlight", "PumpOn", "E to start the pump");
+	case EAlUse::Gramophone: return bOn ? NSLOCTEXT("Afterlight", "RecordOff", "E to lift the needle") : NSLOCTEXT("Afterlight", "RecordOn", "E to play the record");
 	case EAlUse::Cover: return bOn ? NSLOCTEXT("Afterlight", "CoverBack", "E to roll the cover back") : NSLOCTEXT("Afterlight", "CoverOut", "E to draw the cover over the pool");
 	default: return bOn ? NSLOCTEXT("Afterlight", "ProjectorOff", "E to stop the projector") : NSLOCTEXT("Afterlight", "ProjectorOn", "E to start the projector");
 	}
@@ -55,6 +66,12 @@ FText AAlUse::Offer() const
 
 void AAlUse::Use(const FVector& Hand)
 {
+	if (Kind == EAlUse::Waves) FAlBreaker::Call(GetWorld()->GetTimeSeconds());
+	if (IsMoment())
+	{
+		OnUse.Broadcast(this);
+		return;
+	}
 	bOn = !bOn;
 	Flicker = bOn ? 1.1f : 0; // old tubes take a while to catch
 	OnUse.Broadcast(this);

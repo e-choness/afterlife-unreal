@@ -4,9 +4,9 @@
 #include "AlUse.generated.h"
 
 UENUM()
-enum class EAlUse : uint8 { LightSwitch, Shower, Phone, Arcade, Radio, Fountain, Bell, Neon, Projector, Cover };
+enum class EAlUse : uint8 { LightSwitch, Shower, Phone, Arcade, Radio, Fountain, Bell, Neon, Projector, Cover, Seat, Knock, Whistle, Waves, Pump, Gramophone };
 
-/** Something a hand can work: a switch, a valve, the payphone, the pinball, the radio. */
+/** Something a hand can work: a switch, a valve, the payphone, the pinball, the radio; or a seat, a door to knock at. */
 UCLASS()
 class AFTERLIGHT_API AAlUse : public AActor
 {
@@ -24,6 +24,8 @@ public:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<class UBoxComponent> Touch;
 
 	FText Offer() const;
+	/** Things that are done once, not left on or off. */
+	bool IsMoment() const { return Kind == EAlUse::Seat || Kind == EAlUse::Knock || Kind == EAlUse::Whistle || Kind == EAlUse::Waves || Kind == EAlUse::Bell; }
 	void Use(const FVector& Hand);
 	/** Seconds the pool cover takes from its drum to the far wall. */
 	static constexpr float Run = 26;
