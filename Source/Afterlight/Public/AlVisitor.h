@@ -38,6 +38,8 @@ public:
 	bool GoTo(FName Start);
 	/** What the hand would do now, for the screen; empty when nothing is in reach. */
 	const FText& Offer() const { return Offered; }
+	/** The body as it is posed now. */
+	const USkeletalMeshComponent* Figure() const { return Skin; }
 	bool IsUnderwater() const;
 	bool IsSwimming() const { return bSwims; }
 	float Exertion() const { return Effort; }

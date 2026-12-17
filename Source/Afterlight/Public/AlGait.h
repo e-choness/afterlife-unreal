@@ -51,4 +51,7 @@ public:
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> Walk[4];
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> Jog[4];
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> Fall;
+	/** Where in each clip one pair of steps lies: from one landing of the left foot to the next. */
+	struct FPair { float From = 0, For = 1; };
+	FPair WalkPair[4], JogPair[4];
 };

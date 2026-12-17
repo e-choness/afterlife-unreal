@@ -8,6 +8,54 @@
 #include "TwoBoneIK.h"
 #include "Misc/Paths.h"
 
+/** The clips run on for several strides. Finds the one that closes best upon itself, by how far the left foot is ahead. */
+static UAlGait::FPair FindPair(const UAnimSequence* Clip, const FVector& Way)
+{
+	UAlGait::FPair Out;
+	if (!Clip || !Clip->GetSkeleton()) return Out;
+	const float Length = Clip->GetPlayLength();
+	Out.For = Length;
+	const FReferenceSkeleton& Bones = Clip->GetSkeleton()->GetReferenceSkeleton();
+	auto Feet = [&](float Time)
+	{
+		// Each foot from the pelvis, in the body's own space.
+		TPair<FVector, FVector> Found;
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			FTransform Sum = FTransform::Identity;
+			for (int32 B = Bones.FindBoneIndex(Side ? TEXT("foot_r") : TEXT("foot_l")); B != INDEX_NONE && Bones.GetBoneName(B) != TEXT("root"); B = Bones.GetParentIndex(B))
+			{
+				FTransform T;
+				Clip->GetBoneTransform(T, FSkeletonPoseBoneIndex(B), FAnimExtractContext(double(Time)), false);
+				Sum = Bones.GetBoneName(B) == TEXT("pelvis") ? FTransform(Sum.GetRotation() * 1., T.GetRotation().RotateVector(Sum.GetTranslation())) : Sum * T;
+			}
+			(Side ? Found.Value : Found.Key) = Sum.GetTranslation();
+		}
+		return Found;
+	};
+	constexpr float Step = 1 / 60.f;
+	TArray<double> Lead;
+	for (float T = 0; T <= Length; T += Step) Lead.Add(FVector::DotProduct(Feet(T).Key, Way));
+	const double Top = FMath::Max(Lead), Low = FMath::Min(Lead);
+	TArray<float> Lands;
+	for (int32 I = 1; I + 1 < Lead.Num(); ++I)
+		if (Lead[I] > Lead[I - 1] && Lead[I] >= Lead[I + 1] && Lead[I] > FMath::Lerp(Low, Top, .75) && (Lands.IsEmpty() || I * Step - Lands.Last() > .3f)) Lands.Add(I * Step);
+	double Best = DBL_MAX;
+	for (int32 I = 0; I + 1 < Lands.Num(); ++I)
+	{
+		const auto A = Feet(Lands[I]), B = Feet(Lands[I + 1]);
+		const double Gap = FVector::Dist(A.Key, B.Key) + FVector::Dist(A.Value, B.Value);
+		if (Gap >= Best) continue;
+		Best = Gap;
+		Out.From = Lands[I];
+		Out.For = Lands[I + 1] - Lands[I];
+	}
+	// A clip of a single stride lands once: it runs round.
+	if (Lands.Num() == 1) Out.From = Lands[0];
+	UE_LOG(LogTemp, Display, TEXT("LogAfterlight: %s, %.2f s: left foot lands %d times, one stride from %.2f for %.2f, gap %.1f cm"), *Clip->GetName(), Length, Lands.Num(), Out.From, Out.For, Lands.Num() > 1 ? Best : 0);
+	return Out;
+}
+
 void UAlGait::NativeInitializeAnimation()
 {
 	Super::NativeInitializeAnimation();
@@ -20,6 +68,9 @@ void UAlGait::NativeInitializeAnimation()
 	{
 		Walk[I] = Find(FString::Printf(TEXT("Walk/MF_Unarmed_Walk_%s"), Ways[I]));
 		Jog[I] = Find(FString::Printf(TEXT("Jog/MF_Unarmed_Jog_%s"), Ways[I]));
+		const FVector Way = I == 0 ? FVector::YAxisVector : I == 1 ? -FVector::YAxisVector : I == 2 ? FVector::XAxisVector : -FVector::XAxisVector;
+		WalkPair[I] = FindPair(Walk[I], Way);
+		JogPair[I] = FindPair(Jog[I], Way);
 	}
 }
 
@@ -76,8 +127,8 @@ bool FAlGaitProxy::Evaluate(FPoseContext& Out)
 			if (W < .01f) continue;
 			Sum += W;
 			const float Share = W / Sum;
-			if (Run < .995f) Mix(Set->Walk[I], Phase * Set->Walk[I]->GetPlayLength(), Share * (Run < .005f ? 1 : 1), Moving);
-			if (Run > .005f) Mix(Set->Jog[I], Phase * Set->Jog[I]->GetPlayLength(), Share * Run, Moving);
+			if (Run < .995f) Mix(Set->Walk[I], Set->WalkPair[I].From + Phase * Set->WalkPair[I].For, Share, Moving);
+			if (Run > .005f) Mix(Set->Jog[I], Set->JogPair[I].From + Phase * Set->JogPair[I].For, Share * Run, Moving);
 		}
 		FPoseContext Was(Out);
 		Was = Out;

@@ -21,7 +21,9 @@ c += glow * Halo;
 	if (clip.w > 0. && all(abs(disc - .5) < .5))
 	{
 		float seen = 0.;
-		for (int k = 0; k < 12; k++) { float a = k * 2.39996323; float2 q = disc + float2(cos(a), sin(a)) * sqrt(float(k)) * .0011 / wide; seen += step(400000., CalcSceneDepth(ViewportUVToBufferUV(saturate(float2(q.x, 1. - q.y))))) / 12.; }
+		// Over a wider disc than the sun's own: a leaf or a bar that passes dims the star, it does not switch it.
+		float all = 0.; for (int k = 0; k < 32; k++) { float a = k * 2.39996323; float2 q = disc + float2(cos(a), sin(a)) * sqrt(float(k)) * .0042 / wide; float w = exp(-k * .06); all += w; seen += w * step(400000., CalcSceneDepth(ViewportUVToBufferUV(saturate(float2(q.x, 1. - q.y))))); }
+		seen = smoothstep(0., .85, seen / all);
 		float2 d = (st - disc) * wide; float r = length(d), maritime = Maritime; float3 flare;
 		{
 			float angle = atan2(d.y, d.x), blades = pow(abs(cos(angle * 5. + .32)), 38.) * .72 / (1. + r * r * 426.), core = .037 / (r * r * 235. + .019);

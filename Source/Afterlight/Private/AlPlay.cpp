@@ -3,6 +3,7 @@
 #include "AlVisitor.h"
 
 #include "AudioMixerBlueprintLibrary.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -12,6 +13,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "RHI.h"
 #include "UnrealClient.h"
 
 bool UAlPlay::ShouldCreateSubsystem(UObject* Outer) const
@@ -42,6 +44,37 @@ void UAlPlay::Tick(float Seconds)
 	APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	if (!Player) return;
 	if (Tapped.IsValid()) { Press(Tapped, false); Tapped = FKey(); }
+	if (Frames > 0)
+	{
+		// One picture of every frame: what flickers shows between one and the next.
+		FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Play") / FString::Printf(TEXT("%s_%03d.png"), *Film, Frame++)), true, false);
+		if (const AAlVisitor* V = Cast<AAlVisitor>(Player->GetPawn()))
+		{
+			FVector Eye;
+			FRotator Unused;
+			Player->GetPlayerViewPoint(Eye, Unused);
+			const FVector P = V->GetActorLocation();
+			FString Hands;
+			if (const USkeletalMeshComponent* Skin = V->Figure())
+				for (const TCHAR* Hand : { TEXT("hand_l"), TEXT("hand_r") })
+				{
+					const FVector H = Unused.UnrotateVector(Skin->GetBoneLocation(Hand) - Eye);
+					Hands += FString::Printf(TEXT(" %s %.0f %.0f %.0f"), Hand, H.X, H.Y, H.Z);
+				}
+			UE_LOG(LogTemp, Display, TEXT("AlFilm: %s %d eye %.1f %.1f %.1f body %.1f mode %d swims %d step %.4f%s"), *Film, Frame - 1, Eye.X, Eye.Y, Eye.Z, P.Z, int32(V->GetCharacterMovement()->MovementMode), V->IsSwimming(), Seconds, *Hands);
+		}
+		--Frames;
+		return;
+	}
+	if (CostLeft > 0)
+	{
+		GpuSum += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0));
+		FrameSum += FApp::GetDeltaTime() * 1000;
+		++CostFrames;
+		if ((CostLeft -= FApp::GetDeltaTime()) <= 0)
+			UE_LOG(LogTemp, Display, TEXT("AlCost: %s gpu %.2f ms frame %.2f ms over %d frames"), *Costed, GpuSum / CostFrames, FrameSum / CostFrames, CostFrames);
+		return;
+	}
 	Left -= FMath::Min(float(FApp::GetDeltaTime()), .1f); // the menu stops the world, not this
 	if (Left > 0) return;
 	if (!Lines.IsValidIndex(At))
@@ -65,6 +98,9 @@ void UAlPlay::Tick(float Seconds)
 		FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Play") / W[1] + TEXT(".png")), true, false);
 		Left = .3f;
 	}
+	else if (W[0] == TEXT("film")) { Film = W[1]; Frame = 0; Frames = int32(Number(2)); }
+	else if (W[0] == TEXT("still") && V) V->Motion = 0;
+	else if (W[0] == TEXT("cost")) { Costed = W[1]; CostLeft = Number(2); GpuSum = FrameSum = 0; CostFrames = 0; }
 	else if (W[0] == TEXT("say") && V)
 	{
 		const FVector P = V->GetActorLocation() / 100, S = V->GetVelocity() / 100;

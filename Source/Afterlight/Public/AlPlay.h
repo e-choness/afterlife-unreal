@@ -7,6 +7,8 @@
 /**
  * Plays the game by a list of keys and takes pictures, then quits (tools/play.ps1):
  * -alplay=hold;W|wait;2|let;W|look;90;-10|tap;E|shot;name|say|go;iris|at;x;y;z   (metres of the web version)
+ * "cost;name;5" logs the mean GPU and frame time over so many seconds.
+ * "film;name;24" takes a picture of each of so many frames, "still" holds the head still.
  * Pictures go to Saved/Play; hear|...|heard;name records the sound to Saved/BouncedWavFiles; "say" logs where the visitor is and what is on offer.
  */
 UCLASS()
@@ -27,4 +29,9 @@ private:
 	int32 At = 0;
 	float Left = 5;
 	FKey Tapped;
+	FString Film;
+	int32 Frame = 0, Frames = 0;
+	FString Costed;
+	double CostLeft = 0, GpuSum = 0, FrameSum = 0;
+	int32 CostFrames = 0;
 };

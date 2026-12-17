@@ -46,6 +46,9 @@ void AAlMover::BeginPlay()
 		Body->SetLinearDamping(.12f);
 		Body->SetAngularDamping(.35f);
 		Body->SetUseCCD(true);
+		// Nobody can stand on a swimming ring: whoever lands on one slides off, and does not take on its bounce.
+		Body->CanCharacterStepUpOn = ECB_No;
+		Body->SetWalkableSlopeOverride(FWalkableSlopeOverride(WalkableSlope_Unwalkable, 0));
 		Body->SetNotifyRigidBodyCollision(true);
 		Body->OnComponentHit.AddDynamic(this, &AAlMover::Hit);
 	}

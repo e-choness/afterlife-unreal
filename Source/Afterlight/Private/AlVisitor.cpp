@@ -71,6 +71,8 @@ AAlVisitor::AAlVisitor()
 	M->NavAgentProps.bCanCrouch = true;
 	M->bCanWalkOffLedgesWhenCrouching = true;
 	M->bEnablePhysicsInteraction = true;
+	M->bImpartBaseVelocityX = M->bImpartBaseVelocityY = M->bImpartBaseVelocityZ = M->bImpartBaseAngularVelocity = false;
+	M->StandingDownwardForceScale = 0;
 	GetMesh()->SetRelativeLocationAndRotation(FVector(0, 0, -Half), FRotator(0, -90, 0));
 
 	Eye = CreateDefaultSubobject<UCameraComponent>(TEXT("Eye"));
@@ -126,6 +128,10 @@ void AAlVisitor::DressUp()
 	{
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Part->bCastHiddenShadow = true;
+		// The cached shadow map is wiped where the part was and is: arms and hair swing past the bounds of the still pose
+		// and would leave square scraps of old shadow behind.
+		Part->SetBoundsScale(1.6f);
+		Part->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Always;
 		// One's own head is not in the way of one's own eyes, but the shadow and the mirrors keep it.
 		if (IsHead(Part)) Part->SetOwnerNoSee(true);
 		if (USkeletalMeshComponent* M = Cast<USkeletalMeshComponent>(Part))
@@ -601,7 +607,10 @@ void AAlVisitor::PoseEye(float Seconds)
 	if (UAlGait* Gait = Cast<UAlGait>(Skin->GetAnimInstance()))
 	{
 		FAlGaitState& S = Gait->State;
-		S.Velocity = FVector2f(FVector2D(GetActorRotation().UnrotateVector(GetVelocity())));
+		const FVector2f Going(FVector2D(GetActorRotation().UnrotateVector(GetVelocity())));
+		// The steps turn within a fifth of a second, not at once, when a rail or a wall turns the visitor aside.
+		Follow(S.Velocity.X, Going.X, 11, Seconds);
+		Follow(S.Velocity.Y, Going.Y, 11, Seconds);
 		S.Crouch = K;
 		S.Stride = Stride;
 		S.Time = Time;
