@@ -643,23 +643,42 @@ void AAlVisitor::Reach()
 		Offered = NSLOCTEXT("Afterlight", "Throw", "Click to throw · E to put down");
 		return;
 	}
+	if (Usable.IsEmpty())
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			const AAlMover* Mover = Cast<AAlMover>(*It);
+			if (Cast<AAlUse>(*It) || (Mover && (Mover->Kind == EAlMover::Toy || Mover->Kind == EAlMover::Curtain))) Usable.Add(*It);
+		}
+	// Whatever is near and in view is offered: the nearest, the most ahead, and not behind a wall.
+	const FVector Hand = bThird ? GetActorLocation() + FVector(0, 0, 60) : At;
+	struct FNear { AActor* Thing; FVector Point; float Score; };
+	TArray<FNear, TInlineAllocator<16>> Near;
+	for (const TWeakObjectPtr<AActor>& Weak : Usable)
+	{
+		AActor* Thing = Weak.Get();
+		if (!Thing || Thing->IsHidden()) continue;
+		const AAlMover* Mover = Cast<AAlMover>(Thing);
+		const UPrimitiveComponent* Shape = Mover ? static_cast<const UPrimitiveComponent*>(Mover->Body) : static_cast<const UPrimitiveComponent*>(CastChecked<AAlUse>(Thing)->Touch);
+		if (!Shape) continue;
+		const FVector Point = Shape->Bounds.GetBox().GetClosestPointTo(Hand);
+		const FVector Way = Point - Hand;
+		const float Far = float(Way.Size());
+		if (Far > 230) continue;
+		const float Facing = Far < 30 ? 1.f : float(FVector::DotProduct(Way / Far, Ahead));
+		if (Facing < .35f) continue;
+		Near.Add({ Thing, Point, Far * (1.8f - Facing) });
+	}
+	Near.Sort([](const FNear& A, const FNear& B) { return A.Score < B.Score; });
 	FCollisionQueryParams Q(NAME_None, false, this);
 	if (Body) Q.AddIgnoredActor(Body);
-	TArray<FHitResult> Hits;
-	const FVector Start = bThird ? GetActorLocation() + FVector(0, 0, 60) : At;
-	GetWorld()->SweepMultiByObjectType(Hits, Start, Start + Ahead * 205, FQuat::Identity, FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllDynamicObjects), FCollisionShape::MakeSphere(9), Q);
-	for (const FHitResult& Hit : Hits)
+	for (int32 I = 0; I < FMath::Min(Near.Num(), 4); ++I)
 	{
-		if (const AAlUse* Thing = Cast<AAlUse>(Hit.GetActor()))
-		{
-			InReach = Hit.GetActor();
-			Offered = Thing->Offer();
-			return;
-		}
-		const AAlMover* Mover = Cast<AAlMover>(Hit.GetActor());
-		if (!Mover || (Mover->Kind != EAlMover::Toy && Mover->Kind != EAlMover::Curtain)) continue;
-		InReach = Hit.GetActor();
-		Offered = Mover->Kind == EAlMover::Toy ? NSLOCTEXT("Afterlight", "Take", "E to take · Click to push") : NSLOCTEXT("Afterlight", "Curtain", "E to turn the water");
+		FCollisionQueryParams Line = Q;
+		Line.AddIgnoredActor(Near[I].Thing);
+		if (GetWorld()->LineTraceTestByChannel(Hand, Near[I].Point, ECC_Visibility, Line)) continue;
+		InReach = Near[I].Thing;
+		if (const AAlUse* Thing = Cast<AAlUse>(InReach)) Offered = Thing->Offer();
+		else Offered = CastChecked<AAlMover>(InReach)->Kind == EAlMover::Toy ? NSLOCTEXT("Afterlight", "Take", "E to take · Click to push") : NSLOCTEXT("Afterlight", "Curtain", "E to turn the water");
 		return;
 	}
 	for (const auto& L : Ladders)

@@ -95,6 +95,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Skin;
 	UPROPERTY(Transient) TObjectPtr<AAlMover> Held;
 	UPROPERTY(Transient) TObjectPtr<AActor> InReach;
+	/** Everything a hand could work or take, gathered once. */
+	TArray<TWeakObjectPtr<AActor>> Usable;
 	UPROPERTY(Transient) TObjectPtr<const AAlPool> Pool;
 
 	FText Offered;
