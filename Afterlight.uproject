@@ -21,6 +21,7 @@
 		{ "Name": "RigLogic", "Enabled": true },
 		{ "Name": "HairStrands", "Enabled": true },
 		{ "Name": "LiveLink", "Enabled": true },
-		{ "Name": "ControlRig", "Enabled": true }
+		{ "Name": "ControlRig", "Enabled": true },
+		{ "Name": "DLSS", "Enabled": true, "Optional": true, "PlatformAllowList": [ "Win64" ] }
 	]
 }

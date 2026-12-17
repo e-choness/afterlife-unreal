@@ -15,10 +15,15 @@ DerivedDataCache/
 *.VC.db
 
 ### Built by tools/import.ps1, too large for git
-/Content/
+/Content/*
+!/Content/Interface/
 
 ### Captures of the web version, conversions and caches
 .work/
 .cache/
 Packaged/
 Build/
+
+# NVIDIA's, under its own licence: see README.md
+Plugins/DLSS/
+Plugins/StreamlineNGXCommon/

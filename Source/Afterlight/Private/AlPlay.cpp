@@ -1,5 +1,7 @@
 #include "AlPlay.h"
 #include "AlMover.h"
+#include "AlScreen.h"
+#include "Framework/Application/SlateApplication.h"
 #include "AlUse.h"
 #include "AlVisitor.h"
 
@@ -112,6 +114,15 @@ void UAlPlay::Tick(float Seconds)
 	{
 		UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, W[1], TEXT("")); // Saved/BouncedWavFiles
 		Left = 1;
+	}
+	else if (W[0] == TEXT("title")) { if (AAlScreen* S = Cast<AAlScreen>(Player->GetHUD())) S->ShowTitle(); }
+	else if (W[0] == TEXT("key"))
+	{
+		// A key as the menus hear it, through Slate.
+		const FKeyEvent Event(FKey(*W[1]), FModifierKeysState(), 0, false, 0, 0);
+		FSlateApplication::Get().ProcessKeyDownEvent(Event);
+		FSlateApplication::Get().ProcessKeyUpEvent(Event);
+		Left = .25f;
 	}
 	else if (W[0] == TEXT("probe"))
 	{

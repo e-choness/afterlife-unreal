@@ -12,11 +12,11 @@ Open `Afterlight.uproject` and press Play, or package it with `./tools/package.p
 | Run, swim faster | Shift |
 | Jump, surface, climb out | Space |
 | Crouch, dive | C |
-| Take, work, climb a ladder | E |
+| Take, work, sit, knock, climb a ladder | E |
 | Push or throw | Click |
 | Flashlight | F |
 | See yourself | V |
-| Menu: 26 starting points, camera, quality, sound | Esc |
+| Menu: chapters (26 starting points), options for picture, camera, sound and controls | Esc |
 
 A gamepad works too.
 
@@ -29,7 +29,13 @@ A gamepad works too.
 
 ## New here
 
-Light switches, shower valve, fountain curtain, phone, radio, ticket bell, projector, stage lamp, neon sign, arcade machines and a pool cover that rolls out; toys to carry, push and throw; splashes, rings and wet footprints that dry; rain that wets only what is open to the sky; sound for every hall, step and thing.
+A title screen over the blurred hall and a menu in engraved capitals and strokes of ink, with chapters and tabbed options; the key for what is near shows at the bottom of the screen.
+
+Light switches, shower valve, fountain curtain, phone, radio, ticket bell, projector, stage lamp, neon sign, arcade machines and a pool cover that rolls out; the filter pump, a gramophone, the lifeguard's whistle, the wave machine's button, seats to sit on and cabin doors to knock at; toys to carry, push and throw, in four pools; splashes, rings and wet footprints that dry; rain that wets only what is open to the sky; sound for every hall, step and thing.
+
+## NVIDIA DLSS (optional)
+
+With NVIDIA's DLSS plugin for Unreal 5.9 (DLSS 4.5, version 8.9.1, which NVIDIA marks as a beta not for shipping) copied to `Plugins/DLSS` and `Plugins/StreamlineNGXCommon`, the Picture tab offers DLSS and Ray Reconstruction, which denoises Lumen's ray-traced light. The plugin is NVIDIA's, under its own licence, and is not in git; without it the game builds and uses Unreal's TSR. Nanite ray tracing through RTX Mega Geometry (`r.RayTracing.Nanite.Mode 2`) was tried and stays off: in Unreal 5.9.0 it costs 0.5–3 ms more and crashes the GPU in Les Marées and La Nocturne. Shader Model 6.10 is not in this version of the engine.
 
 ## Rebuild the content
 
@@ -50,3 +56,7 @@ After a change to a shader, run `import.ps1 -Steps masters,world,level` again.
 - `./tools/play.ps1 -Start basin2 -Keys "hold;W|wait;2|let;W|tap;E|shot;name"` plays the game from a list of keys.
 
 Caches and temporary files stay in `.cache`, never on C:.
+
+## Licences
+
+The menu's typeface is Cormorant Garamond, under the SIL Open Font License (`Content/Interface/Fonts/OFL-CormorantGaramond.txt`). Its brushes are painted by `tools/ui.py`.
