@@ -52,7 +52,18 @@ void AAlMover::BeginPlay()
 		Body->SetNotifyRigidBodyCollision(true);
 		Body->OnComponentHit.AddDynamic(this, &AAlMover::Hit);
 	}
-	else Body->SetCollisionProfileName(Kind == EAlMover::Door ? TEXT("BlockAllDynamic") : TEXT("NoCollision"));
+	else if (Kind == EAlMover::Door)
+	{
+		// The leaf stops toys and the camera, but makes way for the visitor by itself (Tick): a body it pushed back against.
+		Body->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+		Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+		if (Shape)
+		{
+			const FBox Box = Shape->GetBoundingBox();
+			Reach = FMath::Clamp(float(FMath::Max(FMath::Abs(Box.Min.X), FMath::Abs(Box.Max.X)) * FMath::Abs(Rest.GetScale3D().X)), 40.f, 220.f);
+		}
+	}
+	else Body->SetCollisionProfileName(TEXT("NoCollision"));
 }
 
 AAlMover::FOnKnock AAlMover::OnKnock;
@@ -142,23 +153,42 @@ void AAlMover::Tick(float Seconds)
 	}
 	case EAlMover::Door:
 	{
-		// Both leaves give way to a body and swing shut behind it, past the middle and back.
-		float Push = 0;
+		// A double-acting leaf. Seen from the hinge, the visitor's body covers an arc; the leaf stays on the side of it
+		// they came in on, so it opens ahead of them whichever way they go, rests against them, and swings shut
+		// behind them, past the middle and back, once they are clear of it.
+		const float Step = FMath::Min(Seconds, .03f);
+		const float Was = Angle;
+		Speed += (-9.f * Angle - 1.9f * Speed) * Step;
+		Angle += Speed * Step;
 		if (const APlayerController* Player = GetWorld()->GetFirstPlayerController())
 			if (const APawn* Pawn = Player->GetPawn())
 			{
 				const FVector Local = Rest.InverseTransformPosition(Pawn->GetActorLocation());
-				const double Across = Local.X * Swing;
-				if (Across > -25 && Across < 165 && FMath::Abs(Local.Y) < 105) Push = float((105 - FMath::Abs(Local.Y)) / 105) * (Local.Y > 0 ? -1.f : 1.f);
+				// In these terms the leaf points along (cos Angle, sin Angle).
+				const FVector2D Q(Local.X * Swing, Local.Y);
+				const double Far = Q.Size();
+				const float Girth = Pawn->GetSimpleCollisionRadius() + 14; // the arms swing wider than the capsule
+				if (Far > Reach + Girth || FMath::Abs(Local.Z) > 260) Side = 0;
+				else
+				{
+					const float Bearing = float(FMath::Atan2(Q.Y, Q.X));
+					const float Cover = Far > Girth ? FMath::Asin(Girth / float(Far)) : HALF_PI;
+					if (Side == 0) Side = Bearing > Angle ? 1.f : -1.f;
+					const float Limit = 1.75f;
+					const float Bound = FMath::Clamp(Bearing - Side * Cover, -Limit, Limit);
+					if (Side * (Angle - Bound) > 0)
+					{
+						if (FMath::Abs(Was) < .12f && Time - LastKnock > 3)
+						{
+							LastKnock = Time;
+							OnKnock.Broadcast(this, GetActorLocation() + FVector(0, 0, 120), .6f);
+						}
+						Angle = Bound;
+						Speed = FMath::Clamp((Angle - Was) / FMath::Max(Step, .001f), -6.f, 6.f);
+					}
+				}
 			}
-		if (Push != 0 && FMath::Abs(Angle) < .12f && Time - LastKnock > 3)
-		{
-			LastKnock = Time;
-			OnKnock.Broadcast(this, GetActorLocation() + FVector(0, 0, 120), .6f);
-		}
-		const float Target = FMath::Clamp(Push * 2.4f, -1.f, 1.f) * 1.45f;
-		Speed += ((Push != 0 ? 60.f : 9.f) * (Target - Angle) - (Push != 0 ? 14.f : 1.9f) * Speed) * FMath::Min(Seconds, .03f);
-		Angle += Speed * FMath::Min(Seconds, .03f);
+		Angle = FMath::Clamp(Angle, -1.75f, 1.75f);
 		SetActorRotation(Rest.GetRotation() * FQuat(FVector::ZAxisVector, Angle * Swing));
 		break;
 	}

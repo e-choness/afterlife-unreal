@@ -57,4 +57,6 @@ private:
 	FVector Half = FVector(20), Middle = FVector::ZeroVector;
 	float Angle = 0, Speed = 0, Seed = 0, Wetness = 0;
 	bool bHeld = false, bOpen = true;
+	/** A door: how far the leaf reaches from its hinge, and which side of it the visitor came in on (0 when out of reach). */
+	float Reach = 120, Side = 0;
 };

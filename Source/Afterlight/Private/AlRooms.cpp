@@ -16,7 +16,19 @@ void UAlRooms::OnWorldBeginPlay(UWorld& World)
 	Super::OnWorldBeginPlay(World);
 	for (TActorIterator<AActor> It(&World); It; ++It)
 		for (const FName& Tag : It->Tags)
-			if (Tag.ToString().Contains(TEXT("/"))) Parts.FindOrAdd(Tag).Pieces.Add(*It);
+			if (Tag.ToString().Contains(TEXT("/")))
+			{
+				FName Part = Tag;
+				// The hall's yard stands partly where the changing rooms are, beyond the passage doors. Those pieces
+				// go as soon as the eye leaves the hall, or the open doors would show hedges in place of lockers.
+				if (Tag == TEXT("hall/yard"))
+				{
+					const FBox Box = It->GetComponentsBoundingBox(true);
+					const FBox Rooms(FVector(-1400, -6000, -200), FVector(600, -4200, 600));
+					if (Box.IsValid && Box.Intersect(Rooms)) Part = TEXT("hall/yard beyond");
+				}
+				Parts.FindOrAdd(Part).Pieces.Add(*It);
+			}
 }
 
 int32 UAlRooms::AreaOf(const FVector& P)
@@ -46,7 +58,7 @@ bool UAlRooms::Shows(FName Part, const FVector& P, int32 Areas)
 	Part.ToString().Split(TEXT("/"), &Area, &Name);
 	const double X = P.X / 100, Z = P.Y / 100;
 	const int32 Here = AreaOf(P);
-	if (Area == TEXT("hall")) return (Areas & Hall) && (Name != TEXT("yard") || Z > -42);
+	if (Area == TEXT("hall")) return (Areas & Hall) && (Name != TEXT("yard") || Z > -42) && (Name != TEXT("yard beyond") || Z > -31.9);
 	if (Area == TEXT("theatre")) return (Areas & Theatre) && (Name != TEXT("outside") || Here == Theatre);
 	if (Area == TEXT("marees")) return (Areas & Marees) && (Here == Marees || (Name != TEXT("horizon") && Name != TEXT("hotel")));
 	if (Area == TEXT("nocturne")) return (Areas & Nocturne) != 0;
