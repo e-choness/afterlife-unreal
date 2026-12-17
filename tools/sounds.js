@@ -1,5 +1,5 @@
 // Makes the game's sounds with SongForge (http://127.0.0.1:8080): node tools/sounds.js <folder> [names]
-// Beds become seamless loops, walks are cut into single steps. What exists is kept; delete a file to make it anew.
+// Beds become seamless loops (footsteps are made by tools/steps.js). What exists is kept; delete a file to make it anew.
 const fs = require('fs'), path = require('path');
 const OUT = process.argv[2] || '.work/sounds', ONLY = process.argv[3]?.split(','), API = 'http://127.0.0.1:8080/api';
 const dry = ', field recording, no music, no voices';
@@ -29,10 +29,6 @@ const SHOTS = {
   door: ['Swinging double door pushed open, hinges creak, flaps back and settles', 5], switch: ['Old wall light switch, single loud click', 1], catch: ['Fluorescent tube light flickering on, clinks and ballast hum', 3],
   valve: ['Squeaky old shower valve turned, metal squeak', 2], phone: ['Old telephone handset picked up, then steady European dial tone', 8], pinball: ['Vintage electromechanical pinball machine, ball launched, bumpers, bells and score reels', 14],
   arcade: ['1980s arcade cabinet, coin inserted, 8-bit game sounds', 12], radio: ['Old tube radio playing a slow nostalgic 1950s French waltz with accordion, thin crackling speaker', 30], bell: ['Brass counter bell, one clear ring', 3],
-};
-const WALKS = {
-  tile: 'Slow footsteps of bare rubber soles on dry ceramic tiles, each step clearly separated, echoing hall', wet: 'Slow footsteps in a shallow puddle of water, each step clearly separated', grit: 'Slow footsteps on broken tiles, gravel and rubble, each step clearly separated',
-  steel: 'Slow footsteps on metal stairs, each step clearly separated, hollow ring', wood: 'Slow footsteps on old wooden floorboards, each step clearly separated',
 };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function make(prompt, duration) {
@@ -71,19 +67,9 @@ function trim({ rate, c }, floor = .012) {
   const x = c[0]; let top = 0; for (const v of x) top = Math.max(top, Math.abs(v)); let a = 0, b = x.length - 1; while (a < b && Math.abs(x[a]) < floor * top * 2) a++; while (b > a && Math.abs(x[b]) < floor * top) b--;
   a = Math.max(0, a - rate * .004 | 0); const fade = Math.min(rate * .05 | 0, (b - a) / 4 | 0); return { rate, c: c.map(x => { const y = x.slice(a, b); for (let i = 0; i < fade; i++) y[y.length - 1 - i] *= i / fade; return y; }) };
 }
-/** Single steps out of a walk: where the loudness jumps. */
-function steps({ rate, c: [x] }) {
-  const hop = rate * .005 | 0, e = []; for (let i = 0; i + hop < x.length; i += hop) { let s = 0; for (let k = 0; k < hop; k++) s += x[i + k] ** 2; e.push(Math.sqrt(s / hop)); }
-  const top = [...e].sort((a, b) => a - b)[e.length * .985 | 0], at = []; for (let i = 4; i < e.length; i++) if (e[i] > top * .45 && e[i] > 2.2 * e[i - 4] && (!at.length || i - at.at(-1) > 56)) at.push(i);
-  return at.map((i, k) => { const a = Math.max(0, i * hop - rate * .012 | 0), b = Math.min(x.length, a + rate * .5 | 0, at[k + 1] ? at[k + 1] * hop - rate * .03 | 0 : 1e12), y = x.slice(a, b); for (let j = 0; j < y.length; j++) y[j] *= Math.min(1, j / (rate * .003), (y.length - j) / (rate * .14)); return { rate, c: [y] }; }).filter(s => s.c[0].length > rate * .18);
-}
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const want = n => (!ONLY || ONLY.includes(n)), has = n => fs.existsSync(path.join(OUT, n + '.wav'));
   for (const [n, p] of Object.entries(BEDS)) if (want(n) && !has('bed_' + n)) { write(path.join(OUT, `bed_${n}.wav`), loop(await make(p + dry, 30)), .6); console.log('bed', n); }
   for (const [n, [p, d]] of Object.entries(SHOTS)) if (want(n) && !has('one_' + n)) { const s = await make(p + (n === 'radio' ? '' : dry), d); write(path.join(OUT, `one_${n}.wav`), n === 'radio' ? mono(loop(s, .5, 1.5)) : mono(trim(s)), .85); console.log('shot', n); }
-  for (const [n, p] of Object.entries(WALKS)) if (want(n) && !has(`step_${n}_1`)) {
-    let cut = []; for (let t = 0; t < 4 && cut.length < 6; t++) cut.push(...steps(mono(await make(p + dry, 12))));
-    cut.slice(0, 10).forEach((s, i) => write(path.join(OUT, `step_${n}_${i + 1}.wav`), s, .75)); console.log('steps', n, cut.length);
-  }
 })().catch(e => { console.error(e.message); process.exit(1); });

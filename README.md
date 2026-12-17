@@ -38,7 +38,7 @@ Light switches, shower valve, fountain curtain, phone, radio, ticket bell, proje
 1. `tools/capture/*.js` fetch the page's meshes, pictures and reference stills (only if `.work/capture` is gone; they run in a container with Chromium).
 2. `python3 tools/convert/textures.py .work/capture/pictures .work/capture/export .work/textures`
 3. `node --max-old-space-size=12000 tools/convert/meshes.js .work/capture/export .work/meshes`
-4. `node tools/sounds.js` makes missing sounds with SongForge.
+4. `node tools/sounds.js` makes missing sounds with SongForge; `node tools/steps.js` makes the footsteps.
 5. `node tools/metahuman.js <other project>/Content /Game/MetaHumans/Builds/MH_Vivian/BP_MH_Vivian` copies the visitor.
 6. `./tools/build.ps1`, then `./tools/import.ps1 -Steps textures,masters,materials,meshes,solids,sounds,world,level`
 

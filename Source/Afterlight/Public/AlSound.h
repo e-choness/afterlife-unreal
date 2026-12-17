@@ -27,7 +27,7 @@ public:
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UAlSound, STATGROUP_Tickables); }
 
 	/** One sound at a place, with the room's echo. */
-	UAudioComponent* Play(FName Sound, const FVector& Where, float Volume = 1, float Pitch = 1);
+	UAudioComponent* Play(FName Sound, const FVector& Where, float Volume = 1, float Pitch = 1, USoundAttenuation* Shape = nullptr);
 
 private:
 	USoundBase* Find(FName Sound);
@@ -48,6 +48,8 @@ private:
 	UPROPERTY() TObjectPtr<UAudioComponent> Surf;
 	UPROPERTY() TObjectPtr<UAudioComponent> Fountain;
 	UPROPERTY() TObjectPtr<USoundAttenuation> Near;
+	/** One's own steps: close and dry, the room gives back only a little of them. */
+	UPROPERTY() TObjectPtr<USoundAttenuation> Feet;
 	UPROPERTY() TObjectPtr<USoundAttenuation> Far;
 	UPROPERTY() TArray<TObjectPtr<UReverbEffect>> Rooms;
 	TWeakObjectPtr<AAlMover> Curtain;

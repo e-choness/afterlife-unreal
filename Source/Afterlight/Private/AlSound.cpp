@@ -65,6 +65,10 @@ void UAlSound::OnWorldBeginPlay(UWorld& World)
 		return A;
 	};
 	Near = Shape(120, 2200);
+	Feet = Shape(120, 2200);
+	Feet->Attenuation.ReverbWetLevelMin = .06f;
+	Feet->Attenuation.ReverbWetLevelMax = .3f;
+	Feet->Attenuation.bEnableOcclusion = false;
 	Far = Shape(700, 7000);
 
 	// The echo of each kind of room: seconds, how much comes back, how dark it is.
@@ -129,10 +133,10 @@ UAudioComponent* UAlSound::Source(FName Sound, const FVector& Where, float Volum
 	return S ? UGameplayStatics::SpawnSoundAtLocation(this, S, Where, FRotator::ZeroRotator, Volume, 1, FMath::FRandRange(0.f, 10.f), Near, nullptr, false) : nullptr;
 }
 
-UAudioComponent* UAlSound::Play(FName Sound, const FVector& Where, float Volume, float Pitch)
+UAudioComponent* UAlSound::Play(FName Sound, const FVector& Where, float Volume, float Pitch, USoundAttenuation* Shape)
 {
 	USoundBase* S = Find(Sound);
-	return S ? UGameplayStatics::SpawnSoundAtLocation(this, S, Where, FRotator::ZeroRotator, Volume, Pitch, 0, Near) : nullptr;
+	return S ? UGameplayStatics::SpawnSoundAtLocation(this, S, Where, FRotator::ZeroRotator, Volume, Pitch, 0, Shape ? Shape : Near.Get()) : nullptr;
 }
 
 TMap<FName, float> UAlSound::Air(const FVector& P)
@@ -235,7 +239,7 @@ void UAlSound::Step(const FVector& Where, float Speed, float Water)
 	if (Which == LastStep) Which = Which % 10 + 1;
 	LastStep = Which;
 	const float Loud = FMath::GetMappedRangeValueClamped(FVector2f(.6f, 4.5f), FVector2f(.14f, .5f), Speed);
-	Play(FName(FString::Printf(TEXT("step_%s_%d"), On, Which)), Where, Loud, FMath::FRandRange(.93f, 1.07f));
+	Play(FName(FString::Printf(TEXT("step_%s_%d"), On, Which)), Where, Loud, FMath::FRandRange(.93f, 1.07f), Feet);
 	if (Water > .25f) Play(FMath::RandBool() ? TEXT("one_stroke1") : TEXT("one_stroke2"), Where, Loud * .7f, FMath::FRandRange(.9f, 1.2f));
 }
 
