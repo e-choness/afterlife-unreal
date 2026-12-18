@@ -135,5 +135,21 @@ function maree(b, P, UV, idx, flags, flagItem, finish, counter) {
   return { panel, weight };
 }
 
-module.exports = { KINDS, findTies, owners, maree };
+// La Nocturne's drapes, as its shader moves them (bw in the web's index module): the pinball machine's four strips
+// (0-3), two cloths slung between two holds (4, 5: still at the top and the bottom) and the diner's two short curtains
+// (6, 7). The page tags each woven vertex (finish kind 10 or 11) of a drape before the batches were taken: the first
+// flag byte holds the drape's number (<< 5) and the extent's first channel its swing, 255 where it swings freely.
+function drape(b, flags, finish, extent, extentItem) {
+  if (!flags || !finish || !extent) return null;
+  const n = finish.length / 4, panel = new Array(n), weight = new Float32Array(n);
+  let any = false;
+  for (let i = 0; i < n; i++) {
+    const kind = finish[i * 4 + 2], tag = flags[i * 4];
+    if (kind !== 10 && kind !== 11 || !tag) continue;
+    panel[i] = `${b.part}_drape${tag >> 5}`; weight[i] = extent[i * extentItem] / 255; any = true;
+  }
+  return any ? { panel, weight } : null;
+}
+
+module.exports = { KINDS, findTies, owners, maree, drape };
 void cos;

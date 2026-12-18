@@ -55,6 +55,8 @@ for (const section of (process.argv[4] || 'hall,second,theatre,marees,nocturne,g
     const tint = at('tint'), fin = at('finish'), flg = four(at('flags'), b.attributes.flags), ext = at('extent'), col = at('color'), lit = at('lightData'), mar = at('margins');
     // Les Marées' towels, laundry, lost property, the stands' garments and the pennants: NeDO cloth as in the hall.
     if (section === 'marees' && flg && UV) b.cloth = cloth.maree(b, P, UV, idx, flg, 4, fin, panels);
+    // La Nocturne's drapes: the pinball machine's strips, two slung cloths, the diner's curtains.
+    if (section === 'nocturne') b.cloth = cloth.drape(b, flg, fin, ext, b.attributes.extent?.item ?? 1);
     // Weld equal positions, then join through triangles: one root per physical piece.
     const par = new Int32Array(n); for (let i = 0; i < n; i++) par[i] = i;
     const find = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; }; const join = (a, c) => { a = find(a); c = find(c); if (a !== c) par[Math.max(a, c)] = Math.min(a, c); };

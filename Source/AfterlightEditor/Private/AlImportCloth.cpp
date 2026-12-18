@@ -30,10 +30,12 @@ struct FFabric
 	float Density;      // kg/m²: cotton .2, plastic film .05, a wet bath towel .45
 	float Bending;      // film is stiffer than cotton
 	float WindScale;    // the hall's fabric hangs indoors, out of the sea wind
+	bool bSolid = false; // modelled with two faces, welded into one sheet, and held along a narrow band (a peg, a fold)
 	bool bChaos = false; // solved by Chaos Cloth: a towel folded over a rail or a lounger, two layers of one sheet a
 	                     // hand apart, which NeDO's network (trained on single hanging sheets) cannot hold still
 };
 // Les Marées' items swing at most about 30° about their line: their weight is the depth below it over the span.
+// A name with a leading _ is found anywhere in a Marées panel's name (part_nameN), any other at a panel's start.
 const FFabric Fabrics[] = {
 	{ TEXT("towel"), 45, 400, .2f, .001f, .25f }, // a towel keeps all its own points
 	{ TEXT("divider"), 60, 300, .2f, .001f, .25f },
@@ -44,11 +46,16 @@ const FFabric Fabrics[] = {
 	{ TEXT("laundry"), 15, 300, .05f, .004f, .25f }, // the bin liners
 	{ TEXT("rubbish"), 15, 300, .05f, .004f, .25f },
 	{ TEXT("scraps"), 15, 300, .05f, .004f, .25f },
-	{ TEXT("_beachtowel"), 54, 600, .2f, .001f, 1, true },
-	{ TEXT("_lingerie"), 42, 80, .15f, .001f, 1 },
-	{ TEXT("_lost"), 23, 100, .2f, .001f, 1 },
-	{ TEXT("_garment"), 57, 120, .3f, .002f, 1 },
-	{ TEXT("_pennants"), 25, 80, .2f, .001f, 1 },
+	{ TEXT("_beachtowel"), 54, 600, .2f, .001f, 1, true, true },
+	{ TEXT("_lingerie"), 42, 80, .15f, .001f, 1, true },
+	{ TEXT("_lost"), 23, 100, .2f, .001f, 1, true },
+	{ TEXT("_garment"), 57, 120, .3f, .002f, 1, true },
+	{ TEXT("_pennants"), 25, 80, .2f, .001f, 1, true },
+	// La Nocturne's drapes hang indoors and stay near the shape drawn, as in the web: they sway a few centimetres and
+	// part for a passing swimmer (the visitor's bodies are lent).
+	{ TEXT("flipper_drape"), 12, 120, .2f, .001f, .25f, true }, // the pinball machine's strips
+	{ TEXT("detritus_drape"), 15, 150, .3f, .002f, .25f, true }, // slung between two holds
+	{ TEXT("diner_drape"), 10, 150, .2f, .001f, .25f, true },
 };
 
 const FFabric& FabricOf(const FString& Panel)
@@ -138,14 +145,14 @@ void UAlImportCommandlet::ImportCloth(const FString& Section)
 		Cloth.Bodies = Shapes.GetElementCount() ? NeDOCloth::MakeBodies(Mesh, Shapes) : nullptr;
 		const FFabric& Fabric = FabricOf(Panel);
 		Cloth.MaxVertices = Fabric.MaxVertices;
-		if (Fabric.Name[0] == TEXT('_'))
-			Cloth.Thickness = .6f; // terry and drapes in Les Marées are modelled with two faces: one sheet of cloth
+		if (Fabric.bSolid)
+			Cloth.Thickness = .6f; // terry and drapes are modelled with two faces: one sheet of cloth
 		else
 			Cloth.MinEdgeLength = 0; // the hall's panels are drawn as even sheets, and kept as they are
 		const float Far = Fabric.Reach;
 		// In Les Marées a piece is held only along a narrow band (its peg, its fold over a rail), which a simulation
 		// point a few centimetres off would miss: a point takes the least weight of the drawn ones within 3 cm.
-		const float Catch = Fabric.Name[0] == TEXT('_') ? 3.f : 0.f;
+		const float Catch = Fabric.bSolid ? 3.f : 0.f;
 		Cloth.MaxDistanceAt = [&Drawn, &Weights, Far, Catch](const FVector3f& Rest)
 		{
 			// The weight of the nearest drawn vertex, or the least one within Catch.
